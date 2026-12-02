@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Settings · AdBlocker</title>
+    <link rel="stylesheet" href="ui.css" />
+  </head>
+  <body class="options">
+    <header>
+      <div class="brand">
+        <span class="mark" aria-hidden="true"><i></i><i></i><i></i></span>
+        <strong>AdBlocker</strong>
+      </div>
+      <span class="muted">Settings</span>
+    </header>
+    <main>
+      <h1>Settings</h1>
+
+      <section>
+        <h2>Default filtering mode</h2>
+        <p>Choose how aggressively AdBlocker filters pages and streaming platforms.</p>
+        <div class="segmented" role="radiogroup" aria-label="Default filtering mode">
+          <button id="mode-basic" data-mode="basic" role="radio" aria-checked="false">Basic (Network)</button>
+          <button id="mode-optimal" data-mode="optimal" role="radio" aria-checked="false">Optimal (+Cosmetic)</button>
+          <button id="mode-complete" data-mode="complete" role="radio" aria-checked="true" class="active">Complete (+OTT/YT)</button>
+        </div>
+      </section>
+
+      <section>
+        <h2>Filter lists</h2>
+        <label class="switch">
+          <span>Core Ads (EasyList)<small>Blocks ad networks, banners, and popunders</small></span>
+          <input type="checkbox" id="ads" />
+        </label>
+        <label class="switch">
+          <span>OTT &amp; Video Ad Shield<small>YouTube, Hotstar, Netflix, Prime, Twitch &amp; streaming ad blockers</small></span>
+          <input type="checkbox" id="ott" />
+        </label>
+        <label class="switch">
+          <span>Privacy &amp; Trackers (EasyPrivacy)<small>Blocks analytics beacons and cross-site trackers</small></span>
+          <input type="checkbox" id="privacy" />
+        </label>
+        <div id="lists" class="list-summary"></div>
+      </section>
+
+      <section>
+        <h2>Trusted sites</h2>
+        <p>AdBlocker stays disabled on trusted domains and their subdomains.</p>
+        <div class="inline-form">
+          <input id="trust-input" type="text" placeholder="example.com" aria-label="Add trusted domain" />
+          <button id="trust-add" class="primary">Add</button>
+        </div>
+        <div id="sites"></div>
+      </section>
+
+      <section>
+        <h2>Custom filters</h2>
+        <p>Supports network rules (<code>||host^</code>, <code>@@||host^</code>) and cosmetic rules (<code>domain##selector</code>, <code>##selector</code>).</p>
+        <textarea id="rules" rows="7" spellcheck="false" aria-label="Custom filters"></textarea>
+        <details>
+          <summary>Syntax reference</summary>
+          <p>
+            Network: <code>||ads.example^$script,third-party</code> or <code>@@||allow.example^$domain=site.com</code>.<br />
+            Cosmetic: <code>example.com##.promo-banner</code> or <code>##.global-ad-slot</code>. Comments start with <code>!</code>.
+          </p>
+        </details>
+        <button class="primary" id="save">Save custom filters</button>
+      </section>
+
+      <section>
+        <h2>Backup</h2>
+        <div class="inline-actions">
+          <button id="export">Export settings</button>
+          <label class="file">Import settings<input id="import" type="file" accept=".json,application/json" /></label>
+        </div>
+      </section>
+
+      <p id="status" role="status"></p>
+    </main>
+    <script type="module" src="ui.js"></script>
+  </body>
+</html>

@@ -1,0 +1,2230 @@
+"use strict";
+// Classic MAIN-world ad-interception script (compiled standalone, zero imports/exports).
+// Runs at document_start with O(1) host/URL fast paths and non-destructive chained wrapping.
+(() => {
+    const g = globalThis;
+    const MAIN_GUARD = Symbol.for("stillframe.main.v1");
+    if (g[MAIN_GUARD])
+        return;
+    function defineHidden(target, sym, value = true) {
+        try {
+            Object.defineProperty(target, sym, {
+                value,
+                configurable: true,
+                writable: false,
+                enumerable: false,
+            });
+        }
+        catch {
+            // Ignore if target is non-extensible.
+        }
+    }
+    defineHidden(g, MAIN_GUARD, true);
+    const SYM_FETCH = Symbol.for("stillframe.fetch.v1");
+    const SYM_XHR_OPEN = Symbol.for("stillframe.xhr.open.v1");
+    const SYM_XHR_SEND = Symbol.for("stillframe.xhr.send.v1");
+    const SYM_RESP_JSON = Symbol.for("stillframe.response.json.v1");
+    const SYM_RESP_TEXT = Symbol.for("stillframe.response.text.v1");
+    const SYM_JSON_PARSE = Symbol.for("stillframe.json.parse.v1");
+    const SYM_WORKER = Symbol.for("stillframe.worker.v1");
+    const SYM_OPEN = Symbol.for("stillframe.open.v1");
+    const SYM_YT_PLAYER = Symbol.for("stillframe.ytInitialPlayerResponse.v1");
+    const SYM_YT_DATA = Symbol.for("stillframe.ytInitialData.v1");
+    const HOST = (() => {
+        try {
+            return (globalThis.location?.hostname ?? "").toLowerCase();
+        }
+        catch {
+            return "";
+        }
+    })();
+    function hostMatches(host, domain) {
+        return host === domain || host.endsWith("." + domain);
+    }
+    function isAmazonHost(host) {
+        return (hostMatches(host, "primevideo.com") ||
+            /(?:^|\.)amazon\.[a-z.]{2,}$/.test(host));
+    }
+    const isYouTube = hostMatches(HOST, "youtube.com") ||
+        hostMatches(HOST, "youtube-nocookie.com");
+    const isTwitch = hostMatches(HOST, "twitch.tv");
+    const isPrimeVideo = isAmazonHost(HOST);
+    const isNetflix = hostMatches(HOST, "netflix.com");
+    const isHotstar = hostMatches(HOST, "hotstar.com") ||
+        hostMatches(HOST, "hotstarext.com") ||
+        hostMatches(HOST, "disneyplus.com");
+    const isJioCinema = hostMatches(HOST, "jiocinema.com");
+    const isSonyLiv = hostMatches(HOST, "sonyliv.com");
+    const isZee5 = hostMatches(HOST, "zee5.com");
+    const isMxPlayer = hostMatches(HOST, "mxplayer.in") || hostMatches(HOST, "mxplay.com");
+    const isHulu = hostMatches(HOST, "hulu.com");
+    const isMax = hostMatches(HOST, "max.com");
+    const isPeacock = hostMatches(HOST, "peacocktv.com");
+    const isParamount = hostMatches(HOST, "paramountplus.com") ||
+        hostMatches(HOST, "theplatform.com");
+    const isCrunchyroll = hostMatches(HOST, "crunchyroll.com");
+    const isTubi = hostMatches(HOST, "tubitv.com") || hostMatches(HOST, "tubi.io");
+    const isPluto = hostMatches(HOST, "pluto.tv");
+    const isPlex = hostMatches(HOST, "plex.tv");
+    const isAppleTv = hostMatches(HOST, "tv.apple.com");
+    const isDailymotion = hostMatches(HOST, "dailymotion.com");
+    const isOttJsonHost = isYouTube ||
+        isPrimeVideo ||
+        isNetflix ||
+        isHotstar ||
+        isJioCinema ||
+        isSonyLiv ||
+        isZee5 ||
+        isMxPlayer ||
+        isHulu ||
+        isMax ||
+        isPeacock ||
+        isParamount ||
+        isCrunchyroll ||
+        isTubi ||
+        isPluto ||
+        isPlex ||
+        isDailymotion;
+    const isHlsHost = isTwitch ||
+        isTubi ||
+        isPluto ||
+        isParamount ||
+        isHotstar ||
+        isJioCinema ||
+        isPrimeVideo ||
+        isSonyLiv ||
+        isZee5 ||
+        isMxPlayer ||
+        isHulu ||
+        isMax ||
+        isPeacock ||
+        isCrunchyroll;
+    // uBOL-style anti-adblock bait defusal (configurable, non-destructive).
+    for (const [baitKey, baitVal] of [
+        ["canRunAds", true],
+        ["isAdBlockActive", false],
+        ["adblock", false],
+        ["adsBlocked", false],
+    ]) {
+        try {
+            if (Object.getOwnPropertyDescriptor(g, baitKey) === undefined) {
+                Object.defineProperty(g, baitKey, {
+                    value: baitVal,
+                    configurable: true,
+                    writable: true,
+                    enumerable: false,
+                });
+            }
+        }
+        catch {
+            // Ignore locked global.
+        }
+    }
+    // --- O(1) URL Guards ---
+    function isIgnoredScheme(url) {
+        return (url.startsWith("chrome-extension://") ||
+            url.startsWith("edge-extension://") ||
+            url.startsWith("moz-extension://") ||
+            url.startsWith("safari-extension://") ||
+            url.startsWith("safari-web-extension://") ||
+            url.startsWith("data:") ||
+            url.startsWith("blob:"));
+    }
+    function stripQueryHash(url) {
+        const q = url.indexOf("?");
+        const h = url.indexOf("#");
+        const cut = q === -1 ? h : h === -1 ? q : q < h ? q : h;
+        return cut === -1 ? url : url.slice(0, cut);
+    }
+    const BINARY_MEDIA_EXTS = [
+        ".m4s",
+        ".ts",
+        ".m2ts",
+        ".mp4",
+        ".m4v",
+        ".m4a",
+        ".webm",
+        ".aac",
+        ".mp3",
+        ".opus",
+        ".flac",
+        ".cmf",
+        ".cmfv",
+        ".cmfa",
+        ".fmp4",
+        ".vtt",
+        ".webvtt",
+        ".ttml",
+        ".dfxp",
+        ".srt",
+        ".ass",
+        ".ssa",
+        ".ismv",
+        ".isma",
+        ".png",
+        ".jpg",
+        ".jpeg",
+        ".webp",
+        ".gif",
+        ".svg",
+        ".ico",
+        ".woff",
+        ".woff2",
+        ".ttf",
+        ".otf",
+        ".css",
+    ];
+    function isMediaOrDrmUrl(rawUrl) {
+        if (!rawUrl)
+            return false;
+        const lower = rawUrl.toLowerCase();
+        if (lower.includes("googlevideo.com/videoplayback") ||
+            lower.includes("/widevine") ||
+            lower.includes("/playready") ||
+            lower.includes("/fairplay") ||
+            lower.includes("/acquirelicense") ||
+            lower.includes("drmtoday.com") ||
+            lower.includes("ezdrm.com") ||
+            lower.includes("axinom.com") ||
+            lower.includes("buydrm.com") ||
+            lower.includes("irdeto.com") ||
+            lower.includes("intertrust.com") ||
+            lower.includes("castlabs.com") ||
+            lower.includes("play.itunes.apple.com") ||
+            lower.includes("uts-api.itunes.apple.com") ||
+            lower.includes("hls.itunes.apple.com") ||
+            lower.includes("logs.netflix.com") ||
+            lower.includes("ichnaea") ||
+            lower.includes("nflxvideo.net")) {
+            return true;
+        }
+        const clean = stripQueryHash(lower);
+        for (let i = 0; i < BINARY_MEDIA_EXTS.length; i++) {
+            const ext = BINARY_MEDIA_EXTS[i];
+            if (ext && clean.endsWith(ext))
+                return true;
+        }
+        return false;
+    }
+    function toAbsUrl(raw) {
+        if (!raw)
+            return "";
+        if (raw.startsWith("http://") ||
+            raw.startsWith("https://") ||
+            isIgnoredScheme(raw)) {
+            return raw;
+        }
+        try {
+            return new URL(raw, globalThis.location.href).href;
+        }
+        catch {
+            return raw;
+        }
+    }
+    function isUniversalVastUrl(lowerUrl) {
+        return ((lowerUrl.includes("doubleclick.net/gampad/") &&
+            !lowerUrl.includes("dai.google.com/linear")) ||
+            lowerUrl.includes("fwmrm.net/ad/") ||
+            lowerUrl.includes("springserve.com/vast") ||
+            lowerUrl.includes("spotxchange.com/vast") ||
+            lowerUrl.includes("innovid.com/vast"));
+    }
+    function isShortCircuitAdEndpoint(lowerUrl) {
+        if (isYouTube && lowerUrl.includes("/youtubei/v1/player/ad_break")) {
+            return "json";
+        }
+        if (isPlex && lowerUrl.includes("clients.plex.tv/api/v2/ads")) {
+            return "plex";
+        }
+        if (isUniversalVastUrl(lowerUrl)) {
+            return "vast";
+        }
+        return "";
+    }
+    function shouldInspectPlaylistUrl(lowerUrl) {
+        if (!isHlsHost)
+            return false;
+        const clean = stripQueryHash(lowerUrl);
+        const isHls = clean.endsWith(".m3u8") || lowerUrl.includes(".m3u8?");
+        const isDash = clean.endsWith(".mpd") || lowerUrl.includes(".mpd?");
+        if (!isHls && !isDash)
+            return false;
+        if (isTwitch) {
+            return (lowerUrl.includes("ttvnw.net") ||
+                lowerUrl.includes("twitch.tv") ||
+                isHls);
+        }
+        return true;
+    }
+    function shouldInspectJsonUrl(rawUrl) {
+        if (!rawUrl || isIgnoredScheme(rawUrl) || isMediaOrDrmUrl(rawUrl)) {
+            return false;
+        }
+        const lower = rawUrl.toLowerCase();
+        if (isYouTube) {
+            return (lower.includes("/youtubei/v1/player") ||
+                lower.includes("/youtubei/v1/next") ||
+                lower.includes("/youtubei/v1/browse") ||
+                lower.includes("/youtubei/v1/search") ||
+                lower.includes("/youtubei/v1/reel/reel_watch_sequence") ||
+                lower.includes("/youtubei/v1/guide") ||
+                lower.includes("/get_video_info"));
+        }
+        if (isPrimeVideo) {
+            return lower.includes("getplaybackresources");
+        }
+        if (isNetflix) {
+            return (lower.includes("netflix.com") &&
+                (lower.includes("manifest") ||
+                    lower.includes("msl") ||
+                    lower.includes("shakti") ||
+                    lower.includes("cadmium") ||
+                    lower.includes("graphql") ||
+                    lower.includes("playback") ||
+                    lower.includes("license")));
+        }
+        if (isHotstar) {
+            return (lower.includes("/play") ||
+                lower.includes("/watch") ||
+                lower.includes("/v1/") ||
+                lower.includes("/v2/") ||
+                lower.includes("/s/") ||
+                lower.includes("/o/") ||
+                lower.includes("bff") ||
+                lower.includes("bifrost") ||
+                lower.includes("persona") ||
+                lower.includes("dai") ||
+                lower.includes("ssai") ||
+                lower.includes("/ad") ||
+                lower.includes("graphql"));
+        }
+        if (isJioCinema) {
+            return (lower.includes("jiocinema.com") &&
+                (lower.includes("playback") ||
+                    lower.includes("content") ||
+                    lower.includes("media")));
+        }
+        if (isSonyLiv) {
+            return lower.includes("sonyliv.com") || lower.includes("apiv2.sonyliv");
+        }
+        if (isZee5) {
+            return (lower.includes("gwapi.zee5.com") ||
+                lower.includes("spapi.zee5.com") ||
+                lower.includes("zee5.com"));
+        }
+        if (isMxPlayer) {
+            return lower.includes("mxplayer.in") || lower.includes("mxplay.com");
+        }
+        if (isHulu) {
+            return lower.includes("play.hulu.com") || lower.includes("/playlist");
+        }
+        if (isMax) {
+            return lower.includes("playback-orchestrator");
+        }
+        if (isPeacock) {
+            return lower.includes("peacocktv.com") && lower.includes("play");
+        }
+        if (isParamount) {
+            return (lower.includes("apps-api") ||
+                lower.includes("theplatform.com") ||
+                lower.includes("paramountplus.com"));
+        }
+        if (isCrunchyroll) {
+            return lower.includes("crunchyroll.com");
+        }
+        if (isTubi) {
+            return lower.includes("/oz/videos/") || lower.includes("tubi");
+        }
+        if (isPluto) {
+            return lower.includes("boot") || lower.includes("stitcher");
+        }
+        if (isPlex) {
+            return lower.includes("clients.plex.tv/api/v2/ads");
+        }
+        if (isDailymotion) {
+            return lower.includes("/player/metadata/video/");
+        }
+        return false;
+    }
+    function shouldInspectTextUrl(rawUrl) {
+        if (!rawUrl || isIgnoredScheme(rawUrl) || isMediaOrDrmUrl(rawUrl)) {
+            return false;
+        }
+        const lower = rawUrl.toLowerCase();
+        return (shouldInspectPlaylistUrl(lower) ||
+            shouldInspectJsonUrl(rawUrl) ||
+            isUniversalVastUrl(lower));
+    }
+    // --- Shared Safe JSON Pruner ---
+    const PROTECTED_KEYS = new Set([
+        "streamingData",
+        "formats",
+        "adaptiveFormats",
+        "videoDetails",
+        "captions",
+        "playerCaptionsTracklistRenderer",
+        "qualities",
+        "subtitles",
+        "widevine2LicenseUrl",
+        "playReadyLicenseUrl",
+        "drm",
+        "widevine",
+        "fairplay",
+        "playready",
+        "timedTextUrls",
+        "playbackUrls",
+        "playBackSets",
+        "mediaAssets",
+        "video_tracks",
+        "audio_tracks",
+        "timedtexttracks",
+        "stream_url",
+        "wv_server",
+        "videos",
+        "manifests",
+        "endscreen",
+        "cards",
+        "storyboards",
+        "heartbeatParams",
+    ]);
+    const YT_DELETE_KEYS = new Set([
+        "adPlacements",
+        "playerAds",
+        "adSlots",
+        "adBreakHeartbeatParams",
+        "adConfig",
+        "enforcementMessageViewModel",
+        "adSlotRenderer",
+        "promotedSparklesWebRenderer",
+        "promotedSparklesTextSearchRenderer",
+        "displayAdRenderer",
+        "bannerPromoRenderer",
+        "statementBannerRenderer",
+        "mealbarPromoRenderer",
+        "inFeedAdLayoutRenderer",
+        "searchPyvRenderer",
+        "promotedVideoRenderer",
+        "compactPromotedVideoRenderer",
+        "carouselAdRenderer",
+        "brandVideoSingletonRenderer",
+        "actionCompanionAdRenderer",
+        "companionAdRenderer",
+        "instreamVideoAdRenderer",
+        "linearAdSequenceRenderer",
+        "mastheadAdRenderer",
+    ]);
+    const YT_AD_RENDERERS = new Set([
+        "adSlotRenderer",
+        "promotedSparklesWebRenderer",
+        "promotedSparklesTextSearchRenderer",
+        "displayAdRenderer",
+        "bannerPromoRenderer",
+        "statementBannerRenderer",
+        "mealbarPromoRenderer",
+        "inFeedAdLayoutRenderer",
+        "searchPyvRenderer",
+        "promotedVideoRenderer",
+        "compactPromotedVideoRenderer",
+        "carouselAdRenderer",
+        "brandVideoSingletonRenderer",
+        "actionCompanionAdRenderer",
+        "companionAdRenderer",
+        "instreamVideoAdRenderer",
+        "linearAdSequenceRenderer",
+        "mastheadAdRenderer",
+        "adSlotMetadata",
+    ]);
+    function isRecord(v) {
+        return typeof v === "object" && v !== null && !Array.isArray(v);
+    }
+    function isYouTubeAdElement(item) {
+        if (!isRecord(item))
+            return false;
+        if (item.isAd === true || "adSlotMetadata" in item)
+            return true;
+        for (const key of Object.keys(item)) {
+            if (YT_AD_RENDERERS.has(key))
+                return true;
+        }
+        const rich = item.richItemRenderer;
+        if (isRecord(rich) && isYouTubeAdElement(rich.content))
+            return true;
+        const ep = item.reelWatchEndpoint;
+        if (isRecord(ep) && (ep.isAd === true || "adSlotMetadata" in ep)) {
+            return true;
+        }
+        const cmd = item.command;
+        if (isRecord(cmd)) {
+            const cmdEp = cmd.reelWatchEndpoint;
+            if (isRecord(cmdEp) &&
+                (cmdEp.isAd === true || "adSlotMetadata" in cmdEp)) {
+                return true;
+            }
+            if ("adSlotMetadata" in cmd || cmd.isAd === true)
+                return true;
+        }
+        const overlay = item.reelPlayerOverlayRenderer;
+        if (isRecord(overlay) && "adSlotMetadata" in overlay)
+            return true;
+        return false;
+    }
+    function pruneTree(root, cfg) {
+        if (typeof root !== "object" || root === null)
+            return false;
+        const seen = new WeakSet();
+        let mutated = false;
+        function walk(node, depth) {
+            if (depth > 28 || typeof node !== "object" || node === null)
+                return;
+            if (seen.has(node))
+                return;
+            seen.add(node);
+            if (Array.isArray(node)) {
+                if (cfg.dropArrayItem) {
+                    let write = 0;
+                    for (let read = 0; read < node.length; read++) {
+                        const el = node[read];
+                        if (cfg.dropArrayItem(el)) {
+                            mutated = true;
+                            continue;
+                        }
+                        node[write++] = el;
+                    }
+                    if (write !== node.length)
+                        node.length = write;
+                }
+                for (let i = 0; i < node.length; i++) {
+                    walk(node[i], depth + 1);
+                }
+                return;
+            }
+            const obj = node;
+            if (cfg.youtubeEnforcement &&
+                "playabilityStatus" in obj &&
+                isRecord(obj.playabilityStatus)) {
+                const ps = obj.playabilityStatus;
+                if (isRecord(ps.errorScreen)) {
+                    const es = ps.errorScreen;
+                    if ("enforcementMessageViewModel" in es) {
+                        delete es.enforcementMessageViewModel;
+                        mutated = true;
+                        if (Object.keys(es).length === 0)
+                            delete ps.errorScreen;
+                        if (ps.status === "ERROR") {
+                            ps.status = "OK";
+                            delete ps.reason;
+                        }
+                    }
+                }
+            }
+            const keys = Object.keys(obj);
+            for (let i = 0; i < keys.length; i++) {
+                const k = keys[i];
+                if (!k || PROTECTED_KEYS.has(k))
+                    continue;
+                if (cfg.deleteKeys.has(k)) {
+                    delete obj[k];
+                    mutated = true;
+                    continue;
+                }
+                if (cfg.emptyArrayKeys?.has(k)) {
+                    const val = obj[k];
+                    if (!Array.isArray(val) || val.length > 0) {
+                        obj[k] = [];
+                        mutated = true;
+                    }
+                    continue;
+                }
+                if (cfg.emptyObjKeys?.has(k)) {
+                    const val = obj[k];
+                    if (!isRecord(val) || Object.keys(val).length > 0) {
+                        obj[k] = {};
+                        mutated = true;
+                    }
+                    continue;
+                }
+                walk(obj[k], depth + 1);
+            }
+        }
+        walk(root, 0);
+        return mutated;
+    }
+    const YT_PRUNE_CFG = {
+        deleteKeys: YT_DELETE_KEYS,
+        dropArrayItem: isYouTubeAdElement,
+        youtubeEnforcement: true,
+    };
+    const PRIME_PRUNE_CFG = {
+        deleteKeys: new Set([
+            "adBreaks",
+            "auxiliaryContent",
+            "cuePoints",
+            "preroll",
+            "midroll",
+            "postroll",
+            "adInsertionMode",
+        ]),
+    };
+    const NETFLIX_PRUNE_CFG = {
+        deleteKeys: new Set([
+            "adBreaks",
+            "adverts",
+            "playbackAdContext",
+            "adBreakLocation",
+            "advertsById",
+            "auxiliary",
+        ]),
+    };
+    function isHotstarAdItem(item) {
+        if (!isRecord(item))
+            return false;
+        if (item.isAd === true || typeof item.adBreakId === "string")
+            return true;
+        const t = typeof item.type === "string" ? item.type.toUpperCase() : "";
+        if (t === "AD" || t === "AD_BREAK" || t === "PREROLL" || t === "MIDROLL") {
+            return true;
+        }
+        return typeof item.adType === "string" && item.adType.length > 0;
+    }
+    const HOTSTAR_PRUNE_CFG = {
+        deleteKeys: new Set([
+            "adConfig",
+            "adBreaks",
+            "ad_breaks",
+            "adBreaksV2",
+            "adBreak",
+            "adSlots",
+            "adSlot",
+            "adInfo",
+            "adMetadata",
+            "ads",
+            "adServe",
+            "adUnit",
+            "adMarkers",
+            "cuePoints",
+            "daiConfig",
+            "vastUrl",
+            "vmapUrl",
+            "vast",
+            "vmap",
+            "ssai",
+            "preRoll",
+            "midRoll",
+            "postRoll",
+            "preroll",
+            "midroll",
+            "postroll",
+            "adResponse",
+            "bifrostAds",
+        ]),
+        dropArrayItem: isHotstarAdItem,
+    };
+    const JIOCINEMA_PRUNE_CFG = {
+        deleteKeys: new Set(["adConfig", "adBreaks", "vastUrl", "vmapUrl", "ads"]),
+    };
+    const SONYLIV_PRUNE_CFG = {
+        deleteKeys: new Set(["adTagUrl", "vastUrl", "adBreaks", "ads"]),
+    };
+    const ZEE5_PRUNE_CFG = {
+        deleteKeys: new Set([
+            "ad_markers",
+            "adBreak",
+            "adBreaks",
+            "vastTag",
+            "dai_url",
+            "ssai",
+        ]),
+    };
+    const MX_PRUNE_CFG = {
+        deleteKeys: new Set([
+            "adInfo",
+            "vastUrl",
+            "adBreaks",
+            "preroll",
+            "midroll",
+        ]),
+    };
+    const HULU_PRUNE_CFG = {
+        deleteKeys: new Set(["ad_breaks", "adBreaks", "ads", "trackers"]),
+    };
+    const MAX_PRUNE_CFG = {
+        deleteKeys: new Set(["ssaiInfo", "adBreaks", "freewheel", "dai", "ads"]),
+    };
+    const PEACOCK_PRUNE_CFG = {
+        deleteKeys: new Set(["adBreaks", "adInfo", "freewheel", "ssai", "ads"]),
+    };
+    const PARAMOUNT_PRUNE_CFG = {
+        deleteKeys: new Set(["adBreaks", "adManager", "dai", "vast"]),
+    };
+    const CRUNCHYROLL_PRUNE_CFG = {
+        deleteKeys: new Set(),
+        emptyArrayKeys: new Set(["adBreaks", "adSlots", "ads"]),
+    };
+    const TUBI_PRUNE_CFG = {
+        deleteKeys: new Set(),
+        emptyArrayKeys: new Set(["ad_breaks", "adBreaks"]),
+    };
+    const PLUTO_PRUNE_CFG = {
+        deleteKeys: new Set(),
+        emptyArrayKeys: new Set(["adBreaks"]),
+    };
+    const DAILYMOTION_PRUNE_CFG = {
+        deleteKeys: new Set(["ad_url", "ima", "adBreaks"]),
+        emptyObjKeys: new Set(["advertising"]),
+    };
+    function getActivePruneConfig() {
+        if (isYouTube)
+            return YT_PRUNE_CFG;
+        if (isPrimeVideo)
+            return PRIME_PRUNE_CFG;
+        if (isNetflix)
+            return NETFLIX_PRUNE_CFG;
+        if (isHotstar)
+            return HOTSTAR_PRUNE_CFG;
+        if (isJioCinema)
+            return JIOCINEMA_PRUNE_CFG;
+        if (isSonyLiv)
+            return SONYLIV_PRUNE_CFG;
+        if (isZee5)
+            return ZEE5_PRUNE_CFG;
+        if (isMxPlayer)
+            return MX_PRUNE_CFG;
+        if (isHulu)
+            return HULU_PRUNE_CFG;
+        if (isMax)
+            return MAX_PRUNE_CFG;
+        if (isPeacock)
+            return PEACOCK_PRUNE_CFG;
+        if (isParamount)
+            return PARAMOUNT_PRUNE_CFG;
+        if (isCrunchyroll)
+            return CRUNCHYROLL_PRUNE_CFG;
+        if (isTubi)
+            return TUBI_PRUNE_CFG;
+        if (isPluto)
+            return PLUTO_PRUNE_CFG;
+        if (isDailymotion)
+            return DAILYMOTION_PRUNE_CFG;
+        return undefined;
+    }
+    const ACTIVE_PRUNE_CFG = getActivePruneConfig();
+    function prunePlatformJson(data, url = "") {
+        if (isPlex && url.toLowerCase().includes("clients.plex.tv/api/v2/ads")) {
+            if (isRecord(data)) {
+                data.MediaContainer = { size: 0, Metadata: [] };
+                data.ads = [];
+                return true;
+            }
+            return false;
+        }
+        if (!ACTIVE_PRUNE_CFG)
+            return false;
+        return pruneTree(data, ACTIVE_PRUNE_CFG);
+    }
+    // Capture live native primitives early before any chained wrapping.
+    const origJsonParse = JSON.parse;
+    const origFetch = globalThis.fetch;
+    const origRespJson = Response.prototype.json;
+    const origRespText = Response.prototype.text;
+    // --- Twitch UHD-Preserving Ad-Cue Swap & VOD HLS Stripper ---
+    const TWITCH_CLIENT_ID = "kimne78kx3ncx6brgo4mv6wki5h1ko";
+    let twitchClientId = TWITCH_CLIENT_ID;
+    let twitchChannel = "";
+    let twitchVodId = "";
+    let twitchBackupInFlight = null;
+    let twitchBackupCache = null;
+    function hasTwitchAdCue(m3u8) {
+        const upper = m3u8.toUpperCase();
+        return (upper.includes("TWITCH-STITCHED-AD") ||
+            upper.includes("STITCHED-AD") ||
+            upper.includes("SCTE35-OUT"));
+    }
+    function extractTwitchChannelFromUrl(url) {
+        const ch = /\/api\/channel\/hls\/([a-z0-9_]+)\.m3u8/i.exec(url);
+        if (ch?.[1]) {
+            twitchChannel = ch[1];
+            twitchVodId = "";
+            return;
+        }
+        const vod = /\/api\/vod\/([0-9]+)\.m3u8/i.exec(url);
+        if (vod?.[1]) {
+            twitchVodId = vod[1];
+            twitchChannel = "";
+        }
+    }
+    function currentTwitchTarget() {
+        if (twitchChannel || twitchVodId) {
+            return { channel: twitchChannel, vodId: twitchVodId };
+        }
+        try {
+            const path = globalThis.location.pathname;
+            const vodMatch = /^\/videos\/([0-9]+)/.exec(path);
+            if (vodMatch?.[1])
+                return { channel: "", vodId: vodMatch[1] };
+            const chMatch = /^\/([a-z0-9_]{2,32})(?:\/|$)/i.exec(path);
+            if (chMatch?.[1] &&
+                !["directory", "videos", "downloads", "jobs", "turbo", "settings"].includes(chMatch[1].toLowerCase())) {
+                return { channel: chMatch[1].toLowerCase(), vodId: "" };
+            }
+        }
+        catch {
+            // Ignore URL parse issues.
+        }
+        return { channel: "", vodId: "" };
+    }
+    function pickHighestResVariant(masterM3u8) {
+        const lines = masterM3u8.split(/\r?\n/);
+        let bestUrl = null;
+        let bestScore = -1;
+        for (let i = 0; i < lines.length; i++) {
+            const line = lines[i]?.trim() ?? "";
+            if (!line.startsWith("#EXT-X-STREAM-INF:"))
+                continue;
+            let bw = 0;
+            let pixels = 0;
+            const bwMatch = /BANDWIDTH=(\d+)/i.exec(line);
+            if (bwMatch?.[1])
+                bw = Number(bwMatch[1]);
+            const resMatch = /RESOLUTION=(\d+)x(\d+)/i.exec(line);
+            if (resMatch?.[1] && resMatch[2]) {
+                pixels = Number(resMatch[1]) * Number(resMatch[2]);
+            }
+            const next = lines[i + 1]?.trim() ?? "";
+            if (next && !next.startsWith("#") && next.startsWith("http")) {
+                const score = pixels * 1000 + bw;
+                if (score > bestScore) {
+                    bestScore = score;
+                    bestUrl = next;
+                }
+            }
+        }
+        return bestUrl;
+    }
+    async function fetchTwitchBackupPlaylist(rawFetch) {
+        const target = currentTwitchTarget();
+        const cacheKey = target.channel
+            ? "ch:" + target.channel
+            : target.vodId
+                ? "vod:" + target.vodId
+                : "";
+        if (!cacheKey)
+            return null;
+        const now = Date.now();
+        if (twitchBackupCache &&
+            twitchBackupCache.key === cacheKey &&
+            now - twitchBackupCache.ts < 3500) {
+            return twitchBackupCache.text;
+        }
+        if (twitchBackupInFlight)
+            return twitchBackupInFlight;
+        twitchBackupInFlight = (async () => {
+            try {
+                const isVod = Boolean(target.vodId);
+                const query = isVod
+                    ? `query PlaybackAccessToken_Template($id: ID!, $playerType: String!) { videoPlaybackAccessToken(id: $id, params: {platform: "web", playerBackend: "mediaplayer", playerType: $playerType}) { value signature } }`
+                    : `query PlaybackAccessToken_Template($login: String!, $playerType: String!) { streamPlaybackAccessToken(channelName: $login, params: {platform: "web", playerBackend: "mediaplayer", playerType: $playerType}) { value signature } }`;
+                for (const playerType of ["embed", "popout", "autoplay"]) {
+                    const gqlRes = await Reflect.apply(rawFetch, globalThis, [
+                        "https://gql.twitch.tv/gql",
+                        {
+                            method: "POST",
+                            headers: {
+                                "Client-Id": twitchClientId,
+                                "Content-Type": "application/json",
+                            },
+                            body: JSON.stringify({
+                                query,
+                                variables: isVod
+                                    ? { id: target.vodId, playerType }
+                                    : { login: target.channel, playerType },
+                            }),
+                        },
+                    ]);
+                    if (!gqlRes.ok)
+                        continue;
+                    const gqlJson = (await Reflect.apply(origRespJson, gqlRes, []));
+                    const data = isRecord(gqlJson.data) ? gqlJson.data : null;
+                    const tokObj = isVod
+                        ? data?.videoPlaybackAccessToken
+                        : data?.streamPlaybackAccessToken;
+                    if (!isRecord(tokObj) ||
+                        typeof tokObj.value !== "string" ||
+                        typeof tokObj.signature !== "string") {
+                        continue;
+                    }
+                    const base = isVod
+                        ? `https://usher.ttvnw.net/vod/${encodeURIComponent(target.vodId)}.m3u8`
+                        : `https://usher.ttvnw.net/api/channel/hls/${encodeURIComponent(target.channel)}.m3u8`;
+                    const params = new URLSearchParams({
+                        allow_source: "true",
+                        allow_audio_only: "true",
+                        fast_bread: "true",
+                        player_backend: "mediaplayer",
+                        sig: tokObj.signature,
+                        token: tokObj.value,
+                    });
+                    const masterRes = await Reflect.apply(rawFetch, globalThis, [
+                        `${base}?${params.toString()}`,
+                    ]);
+                    if (!masterRes.ok)
+                        continue;
+                    const masterText = await Reflect.apply(origRespText, masterRes, []);
+                    const variantUrl = pickHighestResVariant(masterText);
+                    if (!variantUrl)
+                        continue;
+                    const mediaRes = await Reflect.apply(rawFetch, globalThis, [
+                        variantUrl,
+                    ]);
+                    if (!mediaRes.ok)
+                        continue;
+                    const mediaText = await Reflect.apply(origRespText, mediaRes, []);
+                    if (!hasTwitchAdCue(mediaText) && mediaText.includes("#EXTINF:")) {
+                        twitchBackupCache = {
+                            key: cacheKey,
+                            text: mediaText,
+                            ts: Date.now(),
+                        };
+                        return mediaText;
+                    }
+                }
+            }
+            catch {
+                // Ignore network/GQL failures and fall back gracefully.
+            }
+            finally {
+                twitchBackupInFlight = null;
+            }
+            return null;
+        })();
+        return twitchBackupInFlight;
+    }
+    function extractHlsSegments(m3u8) {
+        const lines = m3u8.split(/\r?\n/);
+        const segs = [];
+        let meta = [];
+        for (let i = 0; i < lines.length; i++) {
+            const line = lines[i] ?? "";
+            const trimmed = line.trim();
+            if (!trimmed)
+                continue;
+            if (trimmed.startsWith("#")) {
+                if (trimmed.startsWith("#EXTINF:") ||
+                    trimmed.startsWith("#EXT-X-PROGRAM-DATE-TIME:") ||
+                    trimmed.startsWith("#EXT-X-BYTERANGE:") ||
+                    trimmed.startsWith("#EXT-X-KEY:") ||
+                    trimmed.startsWith("#EXT-X-MAP:")) {
+                    meta.push(line);
+                }
+                continue;
+            }
+            segs.push({ meta, uri: line });
+            meta = [];
+        }
+        return segs;
+    }
+    function swapTwitchAdSegments(primaryM3u8, backupM3u8) {
+        const backupSegs = extractHlsSegments(backupM3u8);
+        if (!backupSegs.length)
+            return primaryM3u8;
+        const lines = primaryM3u8.split(/\r?\n/);
+        const out = [];
+        let inAd = false;
+        let backupIdx = 0;
+        let pendingMeta = [];
+        for (let i = 0; i < lines.length; i++) {
+            const line = lines[i] ?? "";
+            const upper = line.toUpperCase();
+            if (upper.startsWith("#EXT-X-DATERANGE:")) {
+                if (upper.includes("TWITCH-STITCHED-AD") ||
+                    upper.includes("STITCHED-AD") ||
+                    upper.includes("SCTE35-OUT")) {
+                    inAd = true;
+                    continue;
+                }
+                inAd = false;
+                out.push(line);
+                continue;
+            }
+            if (upper.startsWith("#EXT-X-CUE-OUT") || upper.startsWith("#EXT-X-DISCONTINUITY")) {
+                if (upper.includes("AD"))
+                    inAd = true;
+                else if (!inAd)
+                    out.push(line);
+                continue;
+            }
+            if (upper.startsWith("#EXT-X-CUE-IN")) {
+                inAd = false;
+                continue;
+            }
+            if (line.startsWith("#")) {
+                if (inAd &&
+                    (upper.startsWith("#EXTINF:") ||
+                        upper.startsWith("#EXT-X-PROGRAM-DATE-TIME:") ||
+                        upper.startsWith("#EXT-X-TWITCH-PREFETCH:"))) {
+                    pendingMeta.push(line);
+                }
+                else {
+                    out.push(line);
+                }
+                continue;
+            }
+            if (!line.trim())
+                continue;
+            if (inAd) {
+                const replacement = backupSegs[backupIdx % backupSegs.length];
+                backupIdx++;
+                if (replacement) {
+                    for (const m of replacement.meta)
+                        out.push(m);
+                    out.push(replacement.uri);
+                }
+                pendingMeta = [];
+            }
+            else {
+                for (const m of pendingMeta)
+                    out.push(m);
+                pendingMeta = [];
+                out.push(line);
+            }
+        }
+        return out.join("\n");
+    }
+    function isAdCreativeSegmentUrl(url) {
+        const lower = url.toLowerCase();
+        return (lower.includes("dai.google.com") ||
+            lower.includes("doubleclick.net") ||
+            lower.includes("googlesyndication.com") ||
+            lower.includes("innovid.com") ||
+            lower.includes("springserve.com") ||
+            lower.includes("spotxchange.com") ||
+            lower.includes("fwmrm.net") ||
+            lower.includes("jioads") ||
+            lower.includes("bifrost-api.hotstar.com") ||
+            lower.includes("preroll") ||
+            lower.includes("midroll") ||
+            lower.includes("/ads/") ||
+            lower.includes("/ad/") ||
+            lower.includes("stitched-ad"));
+    }
+    function stripDashAdPeriods(mpd) {
+        if (!mpd || !mpd.includes("<Period"))
+            return mpd;
+        const periodRe = /<Period\b[^>]*>[\s\S]*?<\/Period>|<Period\b[^>]*\/>/gi;
+        const matches = [];
+        let m;
+        while ((m = periodRe.exec(mpd)) !== null) {
+            const xml = m[0];
+            const openTag = /^<Period\b[^>]*>/i.exec(xml)?.[0] ?? "";
+            const idAttr = /\bid\s*=\s*["']([^"']+)["']/i.exec(openTag)?.[1] ?? "";
+            const isAdId = /(?:^|[-_])(ad|ads|preroll|midroll|postroll|dai|ssai|bumper|promo)(?:[-_\d]|$)/i.test(idAttr);
+            const hasAdContent = isAdCreativeSegmentUrl(xml) ||
+                (/<EventStream\b[^>]*scte35/i.test(xml) &&
+                    /(?:ad|splice|break|opportunity)/i.test(xml));
+            matches.push({
+                start: m.index,
+                end: m.index + xml.length,
+                xml,
+                isAd: isAdId || hasAdContent,
+            });
+        }
+        if (!matches.length)
+            return mpd;
+        const contentPeriods = matches.filter((p) => !p.isAd);
+        // Preserve original MPD if no content Period would remain.
+        if (!contentPeriods.length || contentPeriods.length === matches.length) {
+            return mpd;
+        }
+        let out = "";
+        let cursor = 0;
+        for (const p of matches) {
+            out += mpd.slice(cursor, p.start);
+            if (!p.isAd)
+                out += p.xml;
+            cursor = p.end;
+        }
+        out += mpd.slice(cursor);
+        return out;
+    }
+    function stripHlsAdCues(m3u8) {
+        const upper = m3u8.toUpperCase();
+        if (!upper.includes("#EXT-X-CUE-OUT") &&
+            !upper.includes("#EXT-X-DISCONTINUITY") &&
+            !upper.includes("#EXT-X-DATERANGE") &&
+            !upper.includes("STITCHED-AD") &&
+            !upper.includes("SCTE35")) {
+            return m3u8;
+        }
+        const isVod = upper.includes("#EXT-X-ENDLIST") ||
+            upper.includes("#EXT-X-PLAYLIST-TYPE:VOD");
+        const lines = m3u8.split(/\r?\n/);
+        const header = [];
+        const blocks = [];
+        let current = null;
+        let inCue = false;
+        for (let i = 0; i < lines.length; i++) {
+            const line = lines[i] ?? "";
+            const u = line.toUpperCase();
+            if (!current &&
+                (u.startsWith("#EXTM3U") ||
+                    u.startsWith("#EXT-X-VERSION") ||
+                    u.startsWith("#EXT-X-TARGETDURATION") ||
+                    u.startsWith("#EXT-X-MEDIA-SEQUENCE") ||
+                    u.startsWith("#EXT-X-PLAYLIST-TYPE") ||
+                    u.startsWith("#EXT-X-INDEPENDENT-SEGMENTS"))) {
+                header.push(line);
+                continue;
+            }
+            if (u.startsWith("#EXT-X-DISCONTINUITY")) {
+                if (current)
+                    blocks.push(current);
+                current = {
+                    isDiscontinuity: true,
+                    lines: [line],
+                    hasAdCue: inCue,
+                    hasAdSeg: false,
+                    segCount: 0,
+                };
+                continue;
+            }
+            if (!current) {
+                current = {
+                    isDiscontinuity: false,
+                    lines: [],
+                    hasAdCue: false,
+                    hasAdSeg: false,
+                    segCount: 0,
+                };
+            }
+            if (u.startsWith("#EXT-X-CUE-OUT") ||
+                (u.startsWith("#EXT-X-DATERANGE") &&
+                    (u.includes("SCTE35-OUT") ||
+                        u.includes("STITCHED-AD") ||
+                        u.includes('CLASS="AD"')))) {
+                inCue = true;
+                current.hasAdCue = true;
+                continue;
+            }
+            if (u.startsWith("#EXT-X-CUE-IN")) {
+                inCue = false;
+                continue;
+            }
+            if (u.startsWith("#EXT-X-ENDLIST")) {
+                continue;
+            }
+            if (inCue) {
+                current.hasAdCue = true;
+                continue;
+            }
+            current.lines.push(line);
+            if (!line.startsWith("#") && line.trim()) {
+                current.segCount++;
+                if (isAdCreativeSegmentUrl(line))
+                    current.hasAdSeg = true;
+            }
+        }
+        if (current)
+            blocks.push(current);
+        const kept = blocks.filter((b) => !(b.hasAdSeg || (b.hasAdCue && (isVod || b.segCount === 0))));
+        const totalSegs = kept.reduce((acc, b) => acc + b.segCount, 0);
+        if (totalSegs === 0)
+            return m3u8;
+        const rebuilt = [...header];
+        for (let i = 0; i < kept.length; i++) {
+            const b = kept[i];
+            if (!b)
+                continue;
+            for (const l of b.lines) {
+                if (i === 0 && l.toUpperCase().startsWith("#EXT-X-DISCONTINUITY")) {
+                    continue;
+                }
+                rebuilt.push(l);
+            }
+        }
+        if (isVod)
+            rebuilt.push("#EXT-X-ENDLIST");
+        return rebuilt.join("\n");
+    }
+    function stripManifestAdCues(url, text) {
+        if (text.includes("<Period") && (url.includes(".mpd") || text.includes("<MPD"))) {
+            return stripDashAdPeriods(text);
+        }
+        if (text.includes("#EXTM3U") || url.includes(".m3u8")) {
+            return stripHlsAdCues(text);
+        }
+        return text;
+    }
+    // --- Shared Text / Response Transformer ---
+    const EMPTY_VAST = '<?xml version="1.0" encoding="UTF-8"?><VAST version="3.0"/>';
+    const EMPTY_PLEX_ADS = '{"MediaContainer":{"size":0,"Metadata":[]},"ads":[]}';
+    function transformTextSync(url, text) {
+        if (!text)
+            return text;
+        const lowerUrl = url.toLowerCase();
+        if (isPlex && lowerUrl.includes("clients.plex.tv/api/v2/ads")) {
+            return EMPTY_PLEX_ADS;
+        }
+        if (isUniversalVastUrl(lowerUrl)) {
+            return EMPTY_VAST;
+        }
+        if (isHlsHost && shouldInspectPlaylistUrl(lowerUrl)) {
+            return stripManifestAdCues(lowerUrl, text);
+        }
+        if (shouldInspectJsonUrl(url)) {
+            const trimmed = text.trimStart();
+            if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
+                try {
+                    const parsed = origJsonParse(trimmed);
+                    if (prunePlatformJson(parsed, url)) {
+                        return JSON.stringify(parsed);
+                    }
+                }
+                catch {
+                    return text;
+                }
+            }
+        }
+        return text;
+    }
+    // --- Chained API Wrappers ---
+    const checkedResponses = new WeakSet();
+    // Fast O(1) string pre-check so JSON.parse does zero tree walking on clean payloads.
+    const YT_PARSE_HINT = /adPlacements|playerAds|adSlots|adBreakHeartbeatParams|adConfig|enforcementMessageViewModel|adSlotRenderer|promotedSparkles|displayAdRenderer|bannerPromoRenderer|statementBannerRenderer|mealbarPromoRenderer|inFeedAdLayoutRenderer|searchPyvRenderer|promotedVideoRenderer|compactPromotedVideoRenderer|carouselAdRenderer|brandVideoSingletonRenderer|adSlotMetadata|"isAd"/;
+    const OTT_PARSE_HINT = /adBreaks|ad_breaks|adBreaksV2|adSlots|adSlot|adConfig|adInfo|adMetadata|adTagUrl|ad_markers|adBreak|adBreakLocation|advertsById|ad_url|adInsertionMode|adServe|adUnit|adResponse|bifrostAds|auxiliaryContent|auxiliary|cuePoints|preroll|midroll|postroll|preRoll|midRoll|postRoll|daiConfig|dai_url|vastUrl|vastTag|vmapUrl|ssai|freewheel|adverts|playbackAdContext|"advertising"|"ads"|"adType"|"adBreakId"/;
+    if (isOttJsonHost &&
+        !JSON.parse[SYM_JSON_PARSE]) {
+        const hintRe = isYouTube ? YT_PARSE_HINT : OTT_PARSE_HINT;
+        const wrappedParse = function (...args) {
+            const result = Reflect.apply(origJsonParse, this, args);
+            try {
+                const raw = args[0];
+                if (typeof result === "object" &&
+                    result !== null &&
+                    typeof raw === "string" &&
+                    raw.length > 32 &&
+                    (hintRe.test(raw) || raw.includes("\\u"))) {
+                    prunePlatformJson(result);
+                }
+            }
+            catch {
+                // Never fail caller JSON.parse.
+            }
+            return result;
+        };
+        defineHidden(wrappedParse, SYM_JSON_PARSE, true);
+        try {
+            Object.defineProperty(JSON, "parse", {
+                value: wrappedParse,
+                configurable: true,
+                writable: true,
+                enumerable: false,
+            });
+        }
+        catch {
+            // Ignore if JSON.parse is locked.
+        }
+    }
+    function buildPatchedResponse(orig, bodyText, contentTypeFallback) {
+        const headers = new Headers(orig.headers);
+        headers.delete("content-length");
+        headers.delete("content-encoding");
+        if (contentTypeFallback && !headers.has("content-type")) {
+            headers.set("content-type", contentTypeFallback);
+        }
+        const patched = new Response(bodyText, {
+            status: orig.status,
+            statusText: orig.statusText,
+            headers,
+        });
+        for (const prop of ["url", "type", "redirected"]) {
+            try {
+                Object.defineProperty(patched, prop, {
+                    value: orig[prop],
+                    configurable: true,
+                    enumerable: true,
+                });
+            }
+            catch {
+                // Ignore non-configurable property.
+            }
+        }
+        checkedResponses.add(patched);
+        return patched;
+    }
+    function buildSyntheticResponse(url, bodyText, contentType) {
+        const res = new Response(bodyText, {
+            status: 200,
+            statusText: "OK",
+            headers: { "content-type": contentType },
+        });
+        try {
+            Object.defineProperty(res, "url", {
+                value: url,
+                configurable: true,
+                enumerable: true,
+            });
+        }
+        catch {
+            // Ignore.
+        }
+        checkedResponses.add(res);
+        return res;
+    }
+    function extractFetchUrl(input) {
+        if (typeof input === "string")
+            return input;
+        if (input instanceof URL)
+            return input.href;
+        if (input instanceof Request)
+            return input.url;
+        return String(input ?? "");
+    }
+    if (typeof origFetch === "function" &&
+        !origFetch[SYM_FETCH]) {
+        const wrappedFetch = function (...args) {
+            const ctx = this === undefined || this === null ? globalThis : this;
+            const input = args[0];
+            const init = args[1];
+            const rawUrl = extractFetchUrl(input);
+            if (!rawUrl || isIgnoredScheme(rawUrl) || isMediaOrDrmUrl(rawUrl)) {
+                return Reflect.apply(origFetch, ctx, args);
+            }
+            const absUrl = toAbsUrl(rawUrl);
+            const lowerUrl = absUrl.toLowerCase();
+            if (isTwitch) {
+                if (lowerUrl.includes("usher.ttvnw.net")) {
+                    extractTwitchChannelFromUrl(absUrl);
+                }
+                else if (lowerUrl.includes("gql.twitch.tv/gql")) {
+                    try {
+                        const hdrs = init?.headers;
+                        if (hdrs instanceof Headers) {
+                            const cid = hdrs.get("Client-Id") ?? hdrs.get("client-id");
+                            if (cid)
+                                twitchClientId = cid;
+                        }
+                        else if (isRecord(hdrs)) {
+                            const cid = hdrs["Client-Id"] ?? hdrs["client-id"];
+                            if (typeof cid === "string" && cid)
+                                twitchClientId = cid;
+                        }
+                        if (typeof init?.body === "string") {
+                            const m = /"login"\s*:\s*"([a-z0-9_]+)"/i.exec(init.body);
+                            if (m?.[1])
+                                twitchChannel = m[1].toLowerCase();
+                        }
+                    }
+                    catch {
+                        // Ignore sniff error.
+                    }
+                }
+            }
+            const shortKind = isShortCircuitAdEndpoint(lowerUrl);
+            if (shortKind === "json") {
+                return Promise.resolve(buildSyntheticResponse(absUrl, "{}", "application/json"));
+            }
+            if (shortKind === "plex") {
+                return Promise.resolve(buildSyntheticResponse(absUrl, EMPTY_PLEX_ADS, "application/json"));
+            }
+            if (shortKind === "vast") {
+                return Promise.resolve(buildSyntheticResponse(absUrl, EMPTY_VAST, "application/xml"));
+            }
+            const inspectPlaylist = shouldInspectPlaylistUrl(lowerUrl);
+            const inspectJson = shouldInspectJsonUrl(absUrl);
+            if (!inspectPlaylist && !inspectJson) {
+                return Reflect.apply(origFetch, ctx, args);
+            }
+            const promise = Reflect.apply(origFetch, ctx, args);
+            return promise.then(async (origRes) => {
+                try {
+                    if (!origRes ||
+                        origRes.bodyUsed ||
+                        origRes.type === "opaque" ||
+                        origRes.status < 200 ||
+                        origRes.status >= 300 ||
+                        origRes.status === 204 ||
+                        origRes.status === 205 ||
+                        origRes.status === 304) {
+                        return origRes;
+                    }
+                    const resUrl = origRes.url || absUrl;
+                    const clone = origRes.clone();
+                    // Bypass wrapped Response.prototype.text so wrappedFetch sees raw unpruned payload.
+                    const text = await Reflect.apply(origRespText, clone, []);
+                    if (inspectPlaylist) {
+                        if (isTwitch && hasTwitchAdCue(text)) {
+                            const backup = await fetchTwitchBackupPlaylist(origFetch);
+                            if (backup) {
+                                const swapped = swapTwitchAdSegments(text, backup);
+                                if (swapped !== text) {
+                                    return buildPatchedResponse(origRes, swapped);
+                                }
+                            }
+                        }
+                        else {
+                            const stripped = stripManifestAdCues(lowerUrl, text);
+                            if (stripped !== text) {
+                                return buildPatchedResponse(origRes, stripped);
+                            }
+                        }
+                        checkedResponses.add(origRes);
+                        return origRes;
+                    }
+                    if (inspectJson) {
+                        const trimmed = text.trimStart();
+                        if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
+                            const parsed = origJsonParse(trimmed);
+                            if (prunePlatformJson(parsed, resUrl)) {
+                                return buildPatchedResponse(origRes, JSON.stringify(parsed), "application/json");
+                            }
+                        }
+                        checkedResponses.add(origRes);
+                    }
+                    return origRes;
+                }
+                catch {
+                    return origRes;
+                }
+            });
+        };
+        defineHidden(wrappedFetch, SYM_FETCH, true);
+        try {
+            Object.defineProperty(globalThis, "fetch", {
+                value: wrappedFetch,
+                configurable: true,
+                writable: true,
+                enumerable: true,
+            });
+        }
+        catch {
+            // Ignore if non-configurable.
+        }
+    }
+    // --- Response.prototype.{json,text} ---
+    if (typeof origRespJson === "function" &&
+        !origRespJson[SYM_RESP_JSON]) {
+        const wrappedJson = function (...args) {
+            const p = Reflect.apply(origRespJson, this, args);
+            try {
+                const resUrl = this?.url ?? "";
+                if (!this ||
+                    checkedResponses.has(this) ||
+                    !shouldInspectJsonUrl(resUrl)) {
+                    return p;
+                }
+                return p.then((data) => {
+                    try {
+                        if (resUrl.toLowerCase().includes("clients.plex.tv/api/v2/ads")) {
+                            return { MediaContainer: { size: 0, Metadata: [] }, ads: [] };
+                        }
+                        prunePlatformJson(data, resUrl);
+                    }
+                    catch {
+                        // Preserve original parsed JSON.
+                    }
+                    return data;
+                });
+            }
+            catch {
+                return p;
+            }
+        };
+        defineHidden(wrappedJson, SYM_RESP_JSON, true);
+        try {
+            Object.defineProperty(Response.prototype, "json", {
+                value: wrappedJson,
+                configurable: true,
+                writable: true,
+                enumerable: true,
+            });
+        }
+        catch {
+            // Ignore.
+        }
+    }
+    if (typeof origRespText === "function" &&
+        !origRespText[SYM_RESP_TEXT]) {
+        const wrappedText = function (...args) {
+            const p = Reflect.apply(origRespText, this, args);
+            try {
+                const resUrl = this?.url ?? "";
+                if (!this ||
+                    checkedResponses.has(this) ||
+                    !shouldInspectTextUrl(resUrl)) {
+                    return p;
+                }
+                return p.then(async (txt) => {
+                    try {
+                        if (isTwitch && hasTwitchAdCue(txt)) {
+                            const backup = await fetchTwitchBackupPlaylist(origFetch);
+                            if (backup)
+                                return swapTwitchAdSegments(txt, backup);
+                        }
+                        return transformTextSync(resUrl, txt);
+                    }
+                    catch {
+                        return txt;
+                    }
+                });
+            }
+            catch {
+                return p;
+            }
+        };
+        defineHidden(wrappedText, SYM_RESP_TEXT, true);
+        try {
+            Object.defineProperty(Response.prototype, "text", {
+                value: wrappedText,
+                configurable: true,
+                writable: true,
+                enumerable: true,
+            });
+        }
+        catch {
+            // Ignore.
+        }
+    }
+    // --- XMLHttpRequest.prototype.{open,send} ---
+    const origXhrOpen = XMLHttpRequest.prototype.open;
+    const origXhrSend = XMLHttpRequest.prototype.send;
+    const origXhrTextDesc = Object.getOwnPropertyDescriptor(XMLHttpRequest.prototype, "responseText");
+    const origXhrRespDesc = Object.getOwnPropertyDescriptor(XMLHttpRequest.prototype, "response");
+    const xhrMeta = new WeakMap();
+    const xhrCache = new WeakMap();
+    if (typeof origXhrOpen === "function" &&
+        !origXhrOpen[SYM_XHR_OPEN]) {
+        const wrappedOpen = function (...args) {
+            try {
+                xhrCache.delete(this);
+                const method = String(args[0] ?? "GET").toUpperCase();
+                const rawUrl = String(args[1] ?? "");
+                const absUrl = isIgnoredScheme(rawUrl) ? rawUrl : toAbsUrl(rawUrl);
+                xhrMeta.set(this, { method, url: absUrl });
+            }
+            catch {
+                // Ignore.
+            }
+            Reflect.apply(origXhrOpen, this, args);
+        };
+        defineHidden(wrappedOpen, SYM_XHR_OPEN, true);
+        try {
+            Object.defineProperty(XMLHttpRequest.prototype, "open", {
+                value: wrappedOpen,
+                configurable: true,
+                writable: true,
+                enumerable: true,
+            });
+        }
+        catch {
+            // Ignore.
+        }
+    }
+    if (typeof origXhrSend === "function" &&
+        !origXhrSend[SYM_XHR_SEND]) {
+        const wrappedSend = function (...args) {
+            const meta = xhrMeta.get(this);
+            if (meta &&
+                !isIgnoredScheme(meta.url) &&
+                !isMediaOrDrmUrl(meta.url) &&
+                shouldInspectTextUrl(meta.url)) {
+                const installGetters = () => {
+                    try {
+                        const readLiveText = () => {
+                            const desc = Object.getOwnPropertyDescriptor(XMLHttpRequest.prototype, "responseText") ?? origXhrTextDesc;
+                            return desc?.get ? String(Reflect.apply(desc.get, this, [])) : "";
+                        };
+                        const readLiveResp = () => {
+                            const desc = Object.getOwnPropertyDescriptor(XMLHttpRequest.prototype, "response") ?? origXhrRespDesc;
+                            return desc?.get ? Reflect.apply(desc.get, this, []) : undefined;
+                        };
+                        Object.defineProperty(this, "responseText", {
+                            configurable: true,
+                            enumerable: true,
+                            get: () => {
+                                const url = xhrMeta.get(this)?.url ?? "";
+                                const raw = readLiveText();
+                                if (this.readyState !== 4 || !url)
+                                    return raw;
+                                const cached = xhrCache.get(this);
+                                if (cached && cached.rawRef === raw && cached.patchedText !== undefined) {
+                                    return cached.patchedText;
+                                }
+                                if (this.status < 200 || this.status >= 300) {
+                                    if (url.toLowerCase().includes("clients.plex.tv/api/v2/ads")) {
+                                        return EMPTY_PLEX_ADS;
+                                    }
+                                    return raw;
+                                }
+                                const patched = transformTextSync(url, raw);
+                                xhrCache.set(this, { rawRef: raw, patchedText: patched });
+                                return patched;
+                            },
+                        });
+                        Object.defineProperty(this, "response", {
+                            configurable: true,
+                            enumerable: true,
+                            get: () => {
+                                const url = xhrMeta.get(this)?.url ?? "";
+                                const raw = readLiveResp();
+                                if (this.readyState !== 4 || !url)
+                                    return raw;
+                                const rType = this.responseType;
+                                if (rType === "" || rType === "text") {
+                                    if (typeof raw !== "string")
+                                        return raw;
+                                    const cached = xhrCache.get(this);
+                                    if (cached && cached.rawRef === raw && cached.patchedText !== undefined) {
+                                        return cached.patchedText;
+                                    }
+                                    if (this.status < 200 || this.status >= 300) {
+                                        if (url.toLowerCase().includes("clients.plex.tv/api/v2/ads")) {
+                                            return EMPTY_PLEX_ADS;
+                                        }
+                                        return raw;
+                                    }
+                                    const patched = transformTextSync(url, raw);
+                                    xhrCache.set(this, { rawRef: raw, patchedText: patched });
+                                    return patched;
+                                }
+                                if (rType === "json") {
+                                    if (raw === null || typeof raw !== "object")
+                                        return raw;
+                                    const cached = xhrCache.get(this);
+                                    if (cached && cached.rawRef === raw && cached.patchedObj !== undefined) {
+                                        return cached.patchedObj;
+                                    }
+                                    try {
+                                        prunePlatformJson(raw, url);
+                                    }
+                                    catch {
+                                        // Ignore.
+                                    }
+                                    xhrCache.set(this, { rawRef: raw, patchedObj: raw });
+                                    return raw;
+                                }
+                                return raw;
+                            },
+                        });
+                    }
+                    catch {
+                        // Leave native getters intact if instance is sealed.
+                    }
+                };
+                installGetters();
+            }
+            Reflect.apply(origXhrSend, this, args);
+        };
+        defineHidden(wrappedSend, SYM_XHR_SEND, true);
+        try {
+            Object.defineProperty(XMLHttpRequest.prototype, "send", {
+                value: wrappedSend,
+                configurable: true,
+                writable: true,
+                enumerable: true,
+            });
+        }
+        catch {
+            // Ignore.
+        }
+    }
+    // --- YouTube ytInitialPlayerResponse & ytInitialData Chained Accessors ---
+    function wrapYouTubeGlobal(key, sym) {
+        try {
+            const desc = Object.getOwnPropertyDescriptor(globalThis, key);
+            if (desc && desc.configurable === false)
+                return;
+            if (desc?.get && desc.get[sym]) {
+                return;
+            }
+            const prevGet = desc?.get;
+            const prevSet = desc?.set;
+            if (desc && "value" in desc && desc.writable === false && !prevGet) {
+                return;
+            }
+            let stored = desc && "value" in desc ? desc.value : undefined;
+            if (stored !== undefined) {
+                try {
+                    pruneTree(stored, YT_PRUNE_CFG);
+                }
+                catch {
+                    // Ignore.
+                }
+            }
+            const getter = function () {
+                const val = prevGet ? Reflect.apply(prevGet, this, []) : stored;
+                if (typeof val === "object" && val !== null) {
+                    try {
+                        pruneTree(val, YT_PRUNE_CFG);
+                    }
+                    catch {
+                        // Ignore.
+                    }
+                }
+                return val;
+            };
+            const setter = function (nextVal) {
+                if (typeof nextVal === "object" && nextVal !== null) {
+                    try {
+                        pruneTree(nextVal, YT_PRUNE_CFG);
+                    }
+                    catch {
+                        // Ignore.
+                    }
+                }
+                if (prevSet) {
+                    Reflect.apply(prevSet, this, [nextVal]);
+                }
+                else {
+                    stored = nextVal;
+                }
+            };
+            defineHidden(getter, sym, true);
+            defineHidden(setter, sym, true);
+            Object.defineProperty(globalThis, key, {
+                configurable: true,
+                enumerable: true,
+                get: getter,
+                set: setter,
+            });
+        }
+        catch {
+            // Never throw on restricted window properties.
+        }
+    }
+    if (isYouTube) {
+        wrapYouTubeGlobal("ytInitialPlayerResponse", SYM_YT_PLAYER);
+        wrapYouTubeGlobal("ytInitialData", SYM_YT_DATA);
+    }
+    // --- Streaming Worker Hook (Twitch + HLS/DASH OTT hosts, TrustedScriptURL-safe) ---
+    const OrigWorker = globalThis.Worker;
+    if (isHlsHost &&
+        typeof OrigWorker === "function" &&
+        !OrigWorker[SYM_WORKER]) {
+        function patchManifestString(val) {
+            if (isTwitch && val.includes("#EXTM3U") && hasTwitchAdCue(val)) {
+                if (twitchBackupCache && Date.now() - twitchBackupCache.ts < 8000) {
+                    return swapTwitchAdSegments(val, twitchBackupCache.text);
+                }
+                void fetchTwitchBackupPlaylist(origFetch);
+                return val;
+            }
+            if (val.includes("#EXTM3U"))
+                return stripHlsAdCues(val);
+            if (val.includes("<Period") && val.includes("<MPD")) {
+                return stripDashAdPeriods(val);
+            }
+            return val;
+        }
+        function inspectWorkerPlaylistMessage(data) {
+            if (typeof data === "string") {
+                return patchManifestString(data);
+            }
+            if (isRecord(data)) {
+                for (const k of ["playlist", "m3u8", "mpd", "manifest", "body", "text", "data"]) {
+                    const val = data[k];
+                    if (typeof val === "string") {
+                        const patched = patchManifestString(val);
+                        if (patched !== val)
+                            data[k] = patched;
+                    }
+                }
+            }
+            return data;
+        }
+        const WrappedWorker = function (scriptURL, options) {
+            const args = options !== undefined ? [scriptURL, options] : [scriptURL];
+            const target = new.target || WrappedWorker;
+            let urlStr = "";
+            try {
+                urlStr = String(scriptURL);
+            }
+            catch {
+                // Ignore stringify error on exotic objects.
+            }
+            if (isIgnoredScheme(urlStr) && !urlStr.startsWith("blob:")) {
+                return Reflect.construct(OrigWorker, args, target);
+            }
+            let worker;
+            try {
+                worker = Reflect.construct(OrigWorker, args, target);
+            }
+            catch {
+                // Fallback to direct native Worker construction if SecurityError / construct nuance occurs.
+                return options !== undefined
+                    ? new OrigWorker(scriptURL, options)
+                    : new OrigWorker(scriptURL);
+            }
+            if (urlStr.startsWith("blob:")) {
+                try {
+                    const origPost = worker.postMessage.bind(worker);
+                    Object.defineProperty(worker, "postMessage", {
+                        configurable: true,
+                        enumerable: true,
+                        writable: true,
+                        value: (message, transfer) => {
+                            const patched = inspectWorkerPlaylistMessage(message);
+                            return transfer !== undefined
+                                ? origPost(patched, transfer)
+                                : origPost(patched);
+                        },
+                    });
+                    const origAdd = worker.addEventListener.bind(worker);
+                    Object.defineProperty(worker, "addEventListener", {
+                        configurable: true,
+                        enumerable: true,
+                        writable: true,
+                        value: (type, listener, opts) => {
+                            if (!listener)
+                                return;
+                            if (type === "message") {
+                                const wrappedListener = (ev) => {
+                                    const me = ev;
+                                    let forwardEv = ev;
+                                    try {
+                                        const patched = inspectWorkerPlaylistMessage(me.data);
+                                        if (patched !== me.data) {
+                                            forwardEv = new MessageEvent("message", {
+                                                data: patched,
+                                                origin: me.origin,
+                                                lastEventId: me.lastEventId,
+                                                source: me.source,
+                                                ports: [...me.ports],
+                                            });
+                                        }
+                                    }
+                                    catch {
+                                        // Ignore.
+                                    }
+                                    if (typeof listener === "function") {
+                                        listener.call(worker, forwardEv);
+                                    }
+                                    else if (typeof listener.handleEvent === "function") {
+                                        listener.handleEvent(forwardEv);
+                                    }
+                                };
+                                return origAdd(type, wrappedListener, opts);
+                            }
+                            return origAdd(type, listener, opts);
+                        },
+                    });
+                }
+                catch {
+                    // Ignore if worker instance cannot be augmented.
+                }
+            }
+            return worker;
+        };
+        WrappedWorker.prototype = OrigWorker.prototype;
+        try {
+            Object.setPrototypeOf(WrappedWorker, OrigWorker);
+        }
+        catch {
+            // Ignore.
+        }
+        defineHidden(WrappedWorker, SYM_WORKER, true);
+        try {
+            Object.defineProperty(globalThis, "Worker", {
+                value: WrappedWorker,
+                configurable: true,
+                writable: true,
+                enumerable: true,
+            });
+        }
+        catch {
+            // Ignore.
+        }
+    }
+    // --- Universal Popunder Guard on window.open ---
+    const AUTH_PAYMENT_DOMAINS = [
+        "google.com",
+        "accounts.youtube.com",
+        "apple.com",
+        "microsoft.com",
+        "microsoftonline.com",
+        "live.com",
+        "github.com",
+        "auth0.com",
+        "okta.com",
+        "clerk.com",
+        "paypal.com",
+        "stripe.com",
+        "razorpay.com",
+        "paytm.com",
+        "paytm.in",
+        "cashfree.com",
+        "phonepe.com",
+        "billdesk.com",
+        "ccavenue.com",
+        "adyen.com",
+        "braintreegateway.com",
+        "squareup.com",
+        "square.com",
+    ];
+    const POPUNDER_AD_DOMAINS = [
+        "popads.net",
+        "popcash.net",
+        "propellerads.com",
+        "adsterra.com",
+        "exoclick.com",
+        "juicyads.com",
+        "trafficjunky.com",
+        "onclickalgo.com",
+        "doubleclick.net",
+        "googlesyndication.com",
+        "taboola.com",
+        "outbrain.com",
+        "adnxs.com",
+        "mgid.com",
+        "revcontent.com",
+        "hilltopads.net",
+        "clickadu.com",
+        "pushground.com",
+        "monetag.com",
+    ];
+    function matchesDomainList(host, list) {
+        for (let i = 0; i < list.length; i++) {
+            const d = list[i];
+            if (d && hostMatches(host, d))
+                return true;
+        }
+        return false;
+    }
+    function hasPopunderFeatures(features) {
+        if (!features)
+            return false;
+        const lower = features.toLowerCase();
+        const w = /(?:^|[,\s])width\s*=\s*(\d+)/.exec(lower);
+        const h = /(?:^|[,\s])height\s*=\s*(\d+)/.exec(lower);
+        if (w?.[1] && Number(w[1]) < 100)
+            return true;
+        if (h?.[1] && Number(h[1]) < 100)
+            return true;
+        const left = /(?:^|[,\s])left\s*=\s*(\d+)/.exec(lower);
+        const top = /(?:^|[,\s])top\s*=\s*(\d+)/.exec(lower);
+        if (left?.[1] && Number(left[1]) > 3500)
+            return true;
+        if (top?.[1] && Number(top[1]) > 3500)
+            return true;
+        return false;
+    }
+    const origWindowOpen = globalThis.open;
+    if (typeof origWindowOpen === "function" &&
+        !origWindowOpen[SYM_OPEN]) {
+        const wrappedOpen = function (url, target, features) {
+            try {
+                const raw = url !== undefined ? String(url) : "";
+                if (raw.startsWith("chrome-extension://") ||
+                    raw.startsWith("edge-extension://") ||
+                    raw.startsWith("moz-extension://")) {
+                    return Reflect.apply(origWindowOpen, this ?? globalThis, [
+                        url,
+                        target,
+                        features,
+                    ]);
+                }
+                const active = Boolean(navigator.userActivation?.isActive);
+                if (!raw || raw === "about:blank") {
+                    if (!active || hasPopunderFeatures(features))
+                        return null;
+                    return Reflect.apply(origWindowOpen, this ?? globalThis, [
+                        url,
+                        target,
+                        features,
+                    ]);
+                }
+                const parsed = new URL(raw, globalThis.location.href);
+                const destHost = parsed.hostname.toLowerCase();
+                if (matchesDomainList(destHost, AUTH_PAYMENT_DOMAINS)) {
+                    return Reflect.apply(origWindowOpen, this ?? globalThis, [
+                        url,
+                        target,
+                        features,
+                    ]);
+                }
+                if (matchesDomainList(destHost, POPUNDER_AD_DOMAINS)) {
+                    return null;
+                }
+                const sameHost = destHost === HOST;
+                if (!sameHost && (!active || hasPopunderFeatures(features))) {
+                    return null;
+                }
+            }
+            catch {
+                // Fall through to native open on unparseable/benign edge cases.
+            }
+            return Reflect.apply(origWindowOpen, this ?? globalThis, [
+                url,
+                target,
+                features,
+            ]);
+        };
+        defineHidden(wrappedOpen, SYM_OPEN, true);
+        try {
+            Object.defineProperty(globalThis, "open", {
+                value: wrappedOpen,
+                configurable: true,
+                writable: true,
+                enumerable: true,
+            });
+        }
+        catch {
+            // Ignore.
+        }
+    }
+    // --- Platform Runtime Video Fallback Controllers (DOM skip buttons owned by ISOLATED content.ts) ---
+    // YouTube player ad-showing fallback + enforcement dismissal.
+    if (isYouTube) {
+        const savedVideoStates = new WeakMap();
+        const observedPlayers = new WeakSet();
+        let lastEnforcementSweep = 0;
+        function restoreVideoState(video) {
+            const saved = savedVideoStates.get(video);
+            if (!saved)
+                return;
+            savedVideoStates.delete(video);
+            try {
+                video.muted = saved.muted;
+                video.playbackRate = saved.playbackRate;
+            }
+            catch {
+                // Ignore read-only media state edge cases.
+            }
+        }
+        function handleYouTubePlayer(player) {
+            const video = player.querySelector("video");
+            if (!(video instanceof HTMLVideoElement))
+                return;
+            const inAd = player.classList.contains("ad-showing") ||
+                player.classList.contains("ad-interrupting");
+            if (!inAd) {
+                restoreVideoState(video);
+                return;
+            }
+            // Only fast-forward/seek finite non-MediaStream ad videos so live/test streams stay intact.
+            if (!video.srcObject &&
+                Number.isFinite(video.duration) &&
+                video.duration > 0 &&
+                video.duration < 3600) {
+                let saved = savedVideoStates.get(video);
+                if (!saved) {
+                    saved = {
+                        muted: video.muted,
+                        playbackRate: video.playbackRate || 1,
+                        seekedKey: "",
+                    };
+                    savedVideoStates.set(video, saved);
+                }
+                try {
+                    if (!video.muted)
+                        video.muted = true;
+                    if (video.playbackRate !== 16)
+                        video.playbackRate = 16;
+                    const key = `${video.currentSrc}|${video.duration.toFixed(2)}`;
+                    if (saved.seekedKey !== key &&
+                        video.duration > 0.5 &&
+                        video.currentTime < video.duration - 0.25) {
+                        saved.seekedKey = key;
+                        video.currentTime = video.duration - 0.1;
+                    }
+                }
+                catch {
+                    // Ignore playbackRate/seek restrictions.
+                }
+            }
+        }
+        function watchPlayer(player) {
+            if (observedPlayers.has(player))
+                return;
+            observedPlayers.add(player);
+            const mo = new MutationObserver(() => {
+                handleYouTubePlayer(player);
+            });
+            mo.observe(player, { attributes: true, attributeFilter: ["class"] });
+        }
+        function dismissYouTubeEnforcement() {
+            const now = Date.now();
+            if (now - lastEnforcementSweep < 250)
+                return;
+            lastEnforcementSweep = now;
+            const enforcement = document.querySelector("ytd-enforcement-message-view-model");
+            if (!enforcement)
+                return;
+            const dialog = enforcement.closest("tp-yt-paper-dialog");
+            if (dialog)
+                dialog.remove();
+            else
+                enforcement.remove();
+            const backdrop = document.querySelector("tp-yt-iron-overlay-backdrop");
+            if (backdrop)
+                backdrop.remove();
+            const video = document.querySelector("#movie_player video");
+            if (video instanceof HTMLVideoElement && video.paused) {
+                void video.play().catch(() => { });
+            }
+        }
+        document.addEventListener("timeupdate", (ev) => {
+            if (document.hidden || !(ev.target instanceof HTMLVideoElement))
+                return;
+            const player = ev.target.closest("#movie_player");
+            if (!player)
+                return;
+            watchPlayer(player);
+            handleYouTubePlayer(player);
+            dismissYouTubeEnforcement();
+        }, true);
+        let enfRaf = 0;
+        const scheduleEnforcementCheck = () => {
+            if (document.hidden || enfRaf)
+                return;
+            enfRaf = requestAnimationFrame(() => {
+                enfRaf = 0;
+                dismissYouTubeEnforcement();
+                const player = document.querySelector("#movie_player");
+                if (player) {
+                    watchPlayer(player);
+                    handleYouTubePlayer(player);
+                }
+            });
+        };
+        const attachPopupObserver = () => {
+            const popupRoot = document.querySelector("ytd-popup-container") ?? document.body;
+            if (!popupRoot)
+                return;
+            const mo = new MutationObserver(scheduleEnforcementCheck);
+            mo.observe(popupRoot, { childList: true, subtree: false });
+            scheduleEnforcementCheck();
+        };
+        if (document.readyState === "loading") {
+            document.addEventListener("DOMContentLoaded", attachPopupObserver, {
+                once: true,
+            });
+        }
+        else {
+            attachPopupObserver();
+        }
+        globalThis.addEventListener("yt-navigate-finish", scheduleEnforcementCheck);
+    }
+    else if (isPrimeVideo ||
+        isNetflix ||
+        isHotstar ||
+        isJioCinema ||
+        isSonyLiv ||
+        isZee5 ||
+        isMxPlayer ||
+        isHulu ||
+        isMax ||
+        isPeacock ||
+        isParamount ||
+        isTubi ||
+        isPluto ||
+        isAppleTv) {
+        const ottSavedState = new WeakMap();
+        const ottAdOverlaySelector = isNetflix
+            ? '[data-uia="ads-info-container"],[data-uia="ad-countdown"],[data-uia="ads-timer"],[data-uia="ads-label"],.watch-video--ads,[class*="adsInfo" i]'
+            : isHotstar
+                ? '[data-testid="ad-media"],[data-testid="ad-overlay"],[data-testid*="ad-countdown" i],[data-testid*="ad-badge" i],[data-testid*="ad-cta" i],[class*="shifu-ad" i],.shifu-ad-container,.ad-countdown,[aria-label*="Advertisement" i]'
+                : isPrimeVideo
+                    ? '.atvwebplayersdk-ad-timer-remaining-time,.atvwebplayersdk-ad-countdown-timer,[data-testid="ad-countdown"]'
+                    : isJioCinema
+                        ? ".jio-ad-overlay,.ad-container,[data-testid*=\"ad-countdown\" i]"
+                        : isPeacock
+                            ? '[data-testid="ad-countdown"]'
+                            : '[data-testid="ad-countdown"],.ad-countdown,[data-testid="ad-overlay"]';
+        function restoreOttVideo(video) {
+            const saved = ottSavedState.get(video);
+            if (!saved)
+                return;
+            ottSavedState.delete(video);
+            try {
+                video.muted = saved.muted;
+                if (video.playbackRate > 4) {
+                    video.playbackRate = saved.playbackRate;
+                }
+            }
+            catch {
+                // Ignore read-only playback state.
+            }
+        }
+        function accelerateOttVideo(video, standaloneAd) {
+            if (!ottSavedState.has(video)) {
+                ottSavedState.set(video, {
+                    muted: video.muted,
+                    playbackRate: video.playbackRate || 1,
+                });
+            }
+            try {
+                if (!video.muted)
+                    video.muted = true;
+                if (standaloneAd &&
+                    !video.srcObject &&
+                    Number.isFinite(video.duration) &&
+                    video.duration > 0.25 &&
+                    video.duration < 300 &&
+                    video.currentTime < video.duration - 0.2) {
+                    video.currentTime = video.duration - 0.05;
+                }
+                if (!isAppleTv && !video.srcObject) {
+                    try {
+                        if (video.playbackRate < 8)
+                            video.playbackRate = 16;
+                    }
+                    catch {
+                        try {
+                            if (video.playbackRate < 4)
+                                video.playbackRate = 8;
+                        }
+                        catch {
+                            // Ignore clamped playbackRate.
+                        }
+                    }
+                }
+            }
+            catch {
+                // Ignore player media restrictions.
+            }
+        }
+        function sweepOttVideo(video) {
+            if (document.hidden)
+                return;
+            const standaloneAd = Boolean(video.closest(ottAdOverlaySelector)) ||
+                isAdCreativeSegmentUrl(video.currentSrc || video.src || "");
+            const adUiActive = standaloneAd || Boolean(document.querySelector(ottAdOverlaySelector));
+            if (adUiActive) {
+                accelerateOttVideo(video, standaloneAd);
+            }
+            else if (ottSavedState.has(video)) {
+                restoreOttVideo(video);
+            }
+        }
+        document.addEventListener("timeupdate", (ev) => {
+            if (!(ev.target instanceof HTMLVideoElement))
+                return;
+            sweepOttVideo(ev.target);
+        }, true);
+        // Lightweight rAF-debounced observer restores rate/mute immediately when ad UI clears.
+        let ottRaf = 0;
+        const attachOttObserver = () => {
+            if (!document.body)
+                return;
+            const mo = new MutationObserver(() => {
+                if (document.hidden || ottRaf)
+                    return;
+                ottRaf = requestAnimationFrame(() => {
+                    ottRaf = 0;
+                    const videos = document.querySelectorAll("video");
+                    for (let i = 0; i < videos.length; i++) {
+                        const v = videos[i];
+                        if (v instanceof HTMLVideoElement)
+                            sweepOttVideo(v);
+                    }
+                });
+            });
+            mo.observe(document.body, { childList: true, subtree: true });
+        };
+        if (document.readyState === "loading") {
+            document.addEventListener("DOMContentLoaded", attachOttObserver, { once: true });
+        }
+        else {
+            attachOttObserver();
+        }
+    }
+})();

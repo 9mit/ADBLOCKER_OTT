@@ -22,7 +22,7 @@ function on(id: string, fn: () => Promise<void>, event = "click") {
   el(id)?.addEventListener(event, () => {
     void fn().catch(async (e) => {
       status(String(e instanceof Error ? e.message : e));
-      await render(false);
+      await render(false).catch(() => {});
     });
   });
 }
@@ -182,9 +182,18 @@ async function init() {
       await render(false);
       status(granted ? "Site access restored." : "Site access declined.");
     });
-    on("power", () => {
+    on("power", async () => {
       const mode = state(conf, site);
-      return siteAction(site, mode.exception ? "include" : "except");
+      if (mode.exception) {
+        await siteAction(site, "include");
+      } else if (!conf.ads) {
+        await call({ type: "toggle", key: "ads", value: true });
+        await render(false);
+        if (popup && el("reload")) el("reload").hidden = false;
+        status("Protection enabled.");
+      } else {
+        await siteAction(site, "except");
+      }
     });
   } else {
     on("trust-add", async () => {

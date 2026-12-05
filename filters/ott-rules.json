@@ -4,7 +4,25 @@
     "action": { "type": "allow" },
     "condition": {
       "urlFilter": "||googlevideo.com/videoplayback",
-      "initiatorDomains": ["youtube.com", "music.youtube.com", "tv.youtube.com", "youtube-nocookie.com"],
+      "initiatorDomains": ["youtube.com", "music.youtube.com", "tv.youtube.com", "youtube-nocookie.com", "youtubekids.com", "youtube.googleapis.com"],
+      "resourceTypes": ["xmlhttprequest", "media", "other"]
+    }
+  },
+  {
+    "priority": 90,
+    "action": { "type": "allow" },
+    "condition": {
+      "urlFilter": "||googlevideo.com/initplayback",
+      "initiatorDomains": ["youtube.com", "music.youtube.com", "tv.youtube.com", "youtube-nocookie.com", "youtubekids.com", "youtube.googleapis.com"],
+      "resourceTypes": ["xmlhttprequest", "media", "other"]
+    }
+  },
+  {
+    "priority": 90,
+    "action": { "type": "allow" },
+    "condition": {
+      "urlFilter": "||manifest.googlevideo.com^",
+      "initiatorDomains": ["youtube.com", "music.youtube.com", "tv.youtube.com", "youtube-nocookie.com", "youtubekids.com", "youtube.googleapis.com"],
       "resourceTypes": ["xmlhttprequest", "media", "other"]
     }
   },
@@ -28,25 +46,23 @@
     "priority": 90,
     "action": { "type": "allow" },
     "condition": {
-      "urlFilter": "||usher.ttvnw.net^",
-      "initiatorDomains": ["twitch.tv"],
-      "resourceTypes": ["xmlhttprequest", "media", "other"]
+      "urlFilter": "||tv.youtube.com/youtubei/v1/player/get_drm_license",
+      "resourceTypes": ["xmlhttprequest", "other"]
     }
   },
   {
     "priority": 90,
     "action": { "type": "allow" },
     "condition": {
-      "urlFilter": "||hls.ttvnw.net^",
-      "initiatorDomains": ["twitch.tv"],
-      "resourceTypes": ["xmlhttprequest", "media", "other"]
+      "urlFilter": "||youtube-nocookie.com/youtubei/v1/player/get_drm_license",
+      "resourceTypes": ["xmlhttprequest", "other"]
     }
   },
   {
     "priority": 90,
     "action": { "type": "allow" },
     "condition": {
-      "regexFilter": "^https?://[^/?#]+\\.ttvnw\\.net/v1/segment/",
+      "requestDomains": ["ttvnw.net"],
       "initiatorDomains": ["twitch.tv"],
       "resourceTypes": ["xmlhttprequest", "media", "other"]
     }
@@ -110,6 +126,27 @@
     "condition": {
       "requestDomains": ["nflxvideo.net", "logs.netflix.com"],
       "initiatorDomains": ["netflix.com"],
+      "resourceTypes": ["xmlhttprequest", "media", "ping", "other"]
+    }
+  },
+  {
+    "priority": 90,
+    "action": { "type": "allow" },
+    "condition": {
+      "requestDomains": ["aiv-cdn.net", "pv-cdn.net"],
+      "initiatorDomains": [
+        "primevideo.com",
+        "amazon.com",
+        "amazon.in",
+        "amazon.co.uk",
+        "amazon.de",
+        "amazon.co.jp",
+        "amazon.ca",
+        "amazon.com.au",
+        "amazon.fr",
+        "amazon.es",
+        "amazon.it"
+      ],
       "resourceTypes": ["xmlhttprequest", "media", "other"]
     }
   },
@@ -202,22 +239,6 @@
     "action": { "type": "redirect", "redirect": { "extensionPath": "/war/google-ima3.js" } },
     "condition": {
       "urlFilter": "||imasdk.googleapis.com/js/sdkloader/ima3_debug.js",
-      "resourceTypes": ["script"]
-    }
-  },
-  {
-    "priority": 85,
-    "action": { "type": "redirect", "redirect": { "extensionPath": "/war/google-ima3.js" } },
-    "condition": {
-      "urlFilter": "||imasdk.googleapis.com/js/sdkloader/ima3_dai.js",
-      "resourceTypes": ["script"]
-    }
-  },
-  {
-    "priority": 85,
-    "action": { "type": "redirect", "redirect": { "extensionPath": "/war/google-ima3.js" } },
-    "condition": {
-      "urlFilter": "||imasdk.googleapis.com/js/sdkloader/ima3_dai_debug.js",
       "resourceTypes": ["script"]
     }
   },
@@ -426,7 +447,7 @@
     "priority": 85,
     "action": { "type": "block" },
     "condition": {
-      "regexFilter": "^https?://[^/?#]*hotstar\\.com/[^?#]*(/preroll|/midroll|/postroll|/ad_break|/ads/|adserver|vast|vmap)",
+      "regexFilter": "^https?://[^/?#]*hotstar\\.com/[^?#]*(/preroll|/midroll|/postroll|/ad_break|/ads/|/adserver|/vast|/vmap)",
       "resourceTypes": ["xmlhttprequest", "media", "other", "script"]
     }
   },
@@ -434,7 +455,7 @@
     "priority": 85,
     "action": { "type": "block" },
     "condition": {
-      "regexFilter": "^https?://[^/?#]*hotstarext\\.com/[^?#]*(/preroll|/midroll|/postroll|/ads/|/ad/|vast|vmap)",
+      "regexFilter": "^https?://[^/?#]*hotstarext\\.com/[^?#]*(/preroll|/midroll|/postroll|/ads/|/adserver|/vast|/vmap)",
       "resourceTypes": ["xmlhttprequest", "media", "other", "script"]
     }
   },
@@ -498,7 +519,7 @@
     "priority": 85,
     "action": { "type": "block" },
     "condition": {
-      "urlFilter": "||akamaized.net/*preroll",
+      "urlFilter": "||akamaized.net/*/preroll",
       "initiatorDomains": ["hotstar.com", "jiocinema.com", "sonyliv.com", "zee5.com", "mxplayer.in"],
       "resourceTypes": ["xmlhttprequest", "media", "other"]
     }
@@ -507,7 +528,7 @@
     "priority": 85,
     "action": { "type": "block" },
     "condition": {
-      "urlFilter": "||akamaized.net/*midroll",
+      "urlFilter": "||akamaized.net/*/midroll",
       "initiatorDomains": ["hotstar.com", "jiocinema.com", "sonyliv.com", "zee5.com", "mxplayer.in"],
       "resourceTypes": ["xmlhttprequest", "media", "other"]
     }
@@ -519,14 +540,6 @@
       "urlFilter": "||akamaized.net/*/ads/",
       "initiatorDomains": ["hotstar.com", "jiocinema.com", "sonyliv.com", "zee5.com", "mxplayer.in"],
       "resourceTypes": ["xmlhttprequest", "media", "other"]
-    }
-  },
-  {
-    "priority": 85,
-    "action": { "type": "block" },
-    "condition": {
-      "urlFilter": "||dai.google.com/ondemand/",
-      "resourceTypes": ["xmlhttprequest", "ping", "image", "other"]
     }
   },
   {
@@ -568,7 +581,7 @@
     "priority": 85,
     "action": { "type": "block" },
     "condition": {
-      "urlFilter": "vast",
+      "urlFilter": "/vast",
       "requestDomains": ["slivcdn.com"],
       "initiatorDomains": ["sonyliv.com"],
       "resourceTypes": ["xmlhttprequest", "media", "other"]
@@ -692,7 +705,7 @@
     "priority": 85,
     "action": { "type": "block" },
     "condition": {
-      "urlFilter": "/ad/",
+      "urlFilter": "/ads/",
       "requestDomains": ["pluto.tv"],
       "initiatorDomains": ["pluto.tv"],
       "resourceTypes": ["xmlhttprequest", "media", "image", "other"]

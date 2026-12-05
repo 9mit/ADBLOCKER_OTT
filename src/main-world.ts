@@ -156,6 +156,7 @@
 
   const BINARY_MEDIA_EXTS = [
     ".m4s",
+    ".m4i",
     ".ts",
     ".m2ts",
     ".mp4",
@@ -179,6 +180,8 @@
     ".ssa",
     ".ismv",
     ".isma",
+    ".key",
+    ".wasm",
     ".png",
     ".jpg",
     ".jpeg",
@@ -191,6 +194,8 @@
     ".ttf",
     ".otf",
     ".css",
+    ".js",
+    ".html",
   ];
 
   function isMediaOrDrmUrl(rawUrl: string): boolean {
@@ -198,10 +203,16 @@
     const lower = rawUrl.toLowerCase();
     if (
       lower.includes("googlevideo.com/videoplayback") ||
+      lower.includes("googlevideo.com/initplayback") ||
+      lower.includes("/get_drm_license") ||
+      lower.includes("/getlicense") ||
+      lower.includes("licenseserver") ||
+      lower.includes("/drm/license") ||
       lower.includes("/widevine") ||
       lower.includes("/playready") ||
       lower.includes("/fairplay") ||
       lower.includes("/acquirelicense") ||
+      lower.includes("/v1/segment/") ||
       lower.includes("drmtoday.com") ||
       lower.includes("ezdrm.com") ||
       lower.includes("axinom.com") ||
@@ -209,9 +220,13 @@
       lower.includes("irdeto.com") ||
       lower.includes("intertrust.com") ||
       lower.includes("castlabs.com") ||
+      lower.includes("vudrm.tech") ||
+      lower.includes("expressplay.com") ||
+      lower.includes("widevine.com") ||
       lower.includes("play.itunes.apple.com") ||
       lower.includes("uts-api.itunes.apple.com") ||
       lower.includes("hls.itunes.apple.com") ||
+      lower.includes("fairplay.itunes.apple.com") ||
       lower.includes("logs.netflix.com") ||
       lower.includes("ichnaea") ||
       lower.includes("nflxvideo.net")
@@ -287,9 +302,10 @@
       return false;
     }
     const lower = rawUrl.toLowerCase();
+    const clean = stripQueryHash(lower);
     if (isYouTube) {
       return (
-        lower.includes("/youtubei/v1/player") ||
+        clean.endsWith("/youtubei/v1/player") ||
         lower.includes("/youtubei/v1/next") ||
         lower.includes("/youtubei/v1/browse") ||
         lower.includes("/youtubei/v1/search") ||
@@ -302,54 +318,61 @@
       return lower.includes("getplaybackresources");
     }
     if (isNetflix) {
+      if (lower.includes("license") && !lower.includes("licensedmanifest")) {
+        return false;
+      }
       return (
         lower.includes("netflix.com") &&
         (lower.includes("manifest") ||
-          lower.includes("msl") ||
           lower.includes("shakti") ||
-          lower.includes("cadmium") ||
           lower.includes("graphql") ||
-          lower.includes("playback") ||
-          lower.includes("license"))
+          lower.includes("playback"))
       );
     }
     if (isHotstar) {
       return (
         lower.includes("/play") ||
         lower.includes("/watch") ||
-        lower.includes("/v1/") ||
-        lower.includes("/v2/") ||
-        lower.includes("/s/") ||
-        lower.includes("/o/") ||
         lower.includes("bff") ||
         lower.includes("bifrost") ||
-        lower.includes("persona") ||
-        lower.includes("dai") ||
-        lower.includes("ssai") ||
-        lower.includes("/ad") ||
-        lower.includes("graphql")
+        lower.includes("/dai") ||
+        lower.includes("/ssai") ||
+        lower.includes("/ad")
       );
     }
     if (isJioCinema) {
       return (
         lower.includes("jiocinema.com") &&
         (lower.includes("playback") ||
-          lower.includes("content") ||
-          lower.includes("media"))
+          lower.includes("vast") ||
+          lower.includes("/ad"))
       );
     }
     if (isSonyLiv) {
-      return lower.includes("sonyliv.com") || lower.includes("apiv2.sonyliv");
+      return (
+        (lower.includes("sonyliv.com") || lower.includes("apiv2.sonyliv")) &&
+        (lower.includes("playback") ||
+          lower.includes("play") ||
+          lower.includes("video") ||
+          lower.includes("vast") ||
+          lower.includes("/ad") ||
+          lower.includes("detail"))
+      );
     }
     if (isZee5) {
       return (
-        lower.includes("gwapi.zee5.com") ||
-        lower.includes("spapi.zee5.com") ||
-        lower.includes("zee5.com")
+        lower.includes("gwapi.zee5.com") || lower.includes("spapi.zee5.com")
       );
     }
     if (isMxPlayer) {
-      return lower.includes("mxplayer.in") || lower.includes("mxplay.com");
+      return (
+        (lower.includes("mxplayer.in") || lower.includes("mxplay.com")) &&
+        (lower.includes("api") ||
+          lower.includes("playback") ||
+          lower.includes("video") ||
+          lower.includes("player") ||
+          lower.includes("/ad"))
+      );
     }
     if (isHulu) {
       return lower.includes("play.hulu.com") || lower.includes("/playlist");
@@ -364,14 +387,31 @@
       return (
         lower.includes("apps-api") ||
         lower.includes("theplatform.com") ||
-        lower.includes("paramountplus.com")
+        (lower.includes("paramountplus.com") &&
+          (lower.includes("play") ||
+            lower.includes("video") ||
+            lower.includes("api") ||
+            lower.includes("/ad")))
       );
     }
     if (isCrunchyroll) {
-      return lower.includes("crunchyroll.com");
+      return (
+        lower.includes("crunchyroll.com") &&
+        (lower.includes("playback") ||
+          lower.includes("streams") ||
+          lower.includes("cms") ||
+          lower.includes("/ad"))
+      );
     }
     if (isTubi) {
-      return lower.includes("/oz/videos/") || lower.includes("tubi");
+      return (
+        lower.includes("/oz/videos/") ||
+        (lower.includes("tubi") &&
+          (lower.includes("playback") ||
+            lower.includes("video") ||
+            lower.includes("content") ||
+            lower.includes("/ad")))
+      );
     }
     if (isPluto) {
       return lower.includes("boot") || lower.includes("stitcher");
@@ -435,7 +475,6 @@
     "playerAds",
     "adSlots",
     "adBreakHeartbeatParams",
-    "adConfig",
     "enforcementMessageViewModel",
     "adSlotRenderer",
     "promotedSparklesWebRenderer",
@@ -573,17 +612,24 @@
       for (let i = 0; i < keys.length; i++) {
         const k = keys[i];
         if (!k || PROTECTED_KEYS.has(k)) continue;
+        if (cfg.emptyArrayKeys?.has(k)) {
+          const val = obj[k];
+          if (Array.isArray(val)) {
+            if (val.length > 0) {
+              obj[k] = [];
+              mutated = true;
+            }
+            continue;
+          }
+          if (cfg.deleteKeys.has(k) && val !== false && val !== null && val !== "") {
+            delete obj[k];
+            mutated = true;
+            continue;
+          }
+        }
         if (cfg.deleteKeys.has(k)) {
           delete obj[k];
           mutated = true;
-          continue;
-        }
-        if (cfg.emptyArrayKeys?.has(k)) {
-          const val = obj[k];
-          if (!Array.isArray(val) || val.length > 0) {
-            obj[k] = [];
-            mutated = true;
-          }
           continue;
         }
         if (cfg.emptyObjKeys?.has(k)) {
@@ -618,6 +664,7 @@
       "postroll",
       "adInsertionMode",
     ]),
+    emptyArrayKeys: new Set(["adBreaks", "cuePoints"]),
   };
 
   const NETFLIX_PRUNE_CFG: PruneConfig = {
@@ -627,18 +674,23 @@
       "playbackAdContext",
       "adBreakLocation",
       "advertsById",
-      "auxiliary",
     ]),
+    emptyArrayKeys: new Set(["adBreaks", "adverts"]),
   };
 
   function isHotstarAdItem(item: unknown): boolean {
     if (!isRecord(item)) return false;
     if (item.isAd === true || typeof item.adBreakId === "string") return true;
     const t = typeof item.type === "string" ? item.type.toUpperCase() : "";
-    if (t === "AD" || t === "AD_BREAK" || t === "PREROLL" || t === "MIDROLL") {
+    if (t === "AD_BREAK" || t === "PREROLL" || t === "MIDROLL" || t === "POSTROLL") {
       return true;
     }
-    return typeof item.adType === "string" && item.adType.length > 0;
+    return (
+      t === "AD" &&
+      (typeof item.vastUrl === "string" ||
+        typeof item.adBreakId === "string" ||
+        "adBreakDuration" in item)
+    );
   }
 
   const HOTSTAR_PRUNE_CFG: PruneConfig = {
@@ -672,15 +724,27 @@
       "adResponse",
       "bifrostAds",
     ]),
+    emptyArrayKeys: new Set([
+      "adBreaks",
+      "ad_breaks",
+      "adBreaksV2",
+      "adSlots",
+      "adMarkers",
+      "cuePoints",
+      "ads",
+      "bifrostAds",
+    ]),
     dropArrayItem: isHotstarAdItem,
   };
 
   const JIOCINEMA_PRUNE_CFG: PruneConfig = {
     deleteKeys: new Set(["adConfig", "adBreaks", "vastUrl", "vmapUrl", "ads"]),
+    emptyArrayKeys: new Set(["adBreaks", "ads"]),
   };
 
   const SONYLIV_PRUNE_CFG: PruneConfig = {
     deleteKeys: new Set(["adTagUrl", "vastUrl", "adBreaks", "ads"]),
+    emptyArrayKeys: new Set(["adBreaks", "ads"]),
   };
 
   const ZEE5_PRUNE_CFG: PruneConfig = {
@@ -692,6 +756,7 @@
       "dai_url",
       "ssai",
     ]),
+    emptyArrayKeys: new Set(["ad_markers", "adBreaks"]),
   };
 
   const MX_PRUNE_CFG: PruneConfig = {
@@ -702,22 +767,27 @@
       "preroll",
       "midroll",
     ]),
+    emptyArrayKeys: new Set(["adBreaks"]),
   };
 
   const HULU_PRUNE_CFG: PruneConfig = {
-    deleteKeys: new Set(["ad_breaks", "adBreaks", "ads", "trackers"]),
+    deleteKeys: new Set(["ad_breaks", "adBreaks", "ads"]),
+    emptyArrayKeys: new Set(["ad_breaks", "adBreaks", "ads"]),
   };
 
   const MAX_PRUNE_CFG: PruneConfig = {
     deleteKeys: new Set(["ssaiInfo", "adBreaks", "freewheel", "dai", "ads"]),
+    emptyArrayKeys: new Set(["adBreaks", "ads"]),
   };
 
   const PEACOCK_PRUNE_CFG: PruneConfig = {
     deleteKeys: new Set(["adBreaks", "adInfo", "freewheel", "ssai", "ads"]),
+    emptyArrayKeys: new Set(["adBreaks", "ads"]),
   };
 
   const PARAMOUNT_PRUNE_CFG: PruneConfig = {
     deleteKeys: new Set(["adBreaks", "adManager", "dai", "vast"]),
+    emptyArrayKeys: new Set(["adBreaks"]),
   };
 
   const CRUNCHYROLL_PRUNE_CFG: PruneConfig = {
@@ -781,14 +851,36 @@
   const origRespJson = Response.prototype.json;
   const origRespText = Response.prototype.text;
 
-  // --- Twitch UHD-Preserving Ad-Cue Swap & VOD HLS Stripper ---
+  // --- Twitch Quality-Matched Ad-Cue Swap & VOD/Live HLS/DASH Stripper ---
   const TWITCH_CLIENT_ID = "kimne78kx3ncx6brgo4mv6wki5h1ko";
   let twitchClientId = TWITCH_CLIENT_ID;
   let twitchChannel = "";
   let twitchVodId = "";
-  let twitchBackupInFlight: Promise<string | null> | null = null;
+  interface TwitchVariant {
+    url: string;
+    height: number;
+    bandwidth: number;
+  }
+  const twitchVariantInfo = new Map<string, { height: number; bandwidth: number }>();
+  const twitchBackupInFlight = new Map<string, Promise<string | null>>();
+  let twitchMasterCache: {
+    key: string;
+    variants: TwitchVariant[];
+    ts: number;
+  } | null = null;
   let twitchBackupCache: { key: string; text: string; ts: number } | null =
     null;
+  const twitchAdSegMap = new Map<string, { meta: string[]; uri: string }>();
+
+  function timeoutSignal(ms: number): AbortSignal | undefined {
+    try {
+      return typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function"
+        ? AbortSignal.timeout(ms)
+        : undefined;
+    } catch {
+      return undefined;
+    }
+  }
 
   function hasTwitchAdCue(m3u8: string): boolean {
     const upper = m3u8.toUpperCase();
@@ -802,14 +894,24 @@
   function extractTwitchChannelFromUrl(url: string): void {
     const ch = /\/api\/channel\/hls\/([a-z0-9_]+)\.m3u8/i.exec(url);
     if (ch?.[1]) {
-      twitchChannel = ch[1];
-      twitchVodId = "";
+      if (twitchChannel !== ch[1]) {
+        twitchChannel = ch[1];
+        twitchVodId = "";
+        twitchMasterCache = null;
+        twitchBackupCache = null;
+        twitchAdSegMap.clear();
+      }
       return;
     }
     const vod = /\/api\/vod\/([0-9]+)\.m3u8/i.exec(url);
     if (vod?.[1]) {
-      twitchVodId = vod[1];
-      twitchChannel = "";
+      if (twitchVodId !== vod[1]) {
+        twitchVodId = vod[1];
+        twitchChannel = "";
+        twitchMasterCache = null;
+        twitchBackupCache = null;
+        twitchAdSegMap.clear();
+      }
     }
   }
 
@@ -836,35 +938,107 @@
     return { channel: "", vodId: "" };
   }
 
-  function pickHighestResVariant(masterM3u8: string): string | null {
+  function parseTwitchVariants(masterM3u8: string): TwitchVariant[] {
     const lines = masterM3u8.split(/\r?\n/);
-    let bestUrl: string | null = null;
-    let bestScore = -1;
+    const variants: TwitchVariant[] = [];
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i]?.trim() ?? "";
       if (!line.startsWith("#EXT-X-STREAM-INF:")) continue;
-      let bw = 0;
-      let pixels = 0;
+      let bandwidth = 0;
+      let height = 0;
       const bwMatch = /BANDWIDTH=(\d+)/i.exec(line);
-      if (bwMatch?.[1]) bw = Number(bwMatch[1]);
+      if (bwMatch?.[1]) bandwidth = Number(bwMatch[1]);
       const resMatch = /RESOLUTION=(\d+)x(\d+)/i.exec(line);
-      if (resMatch?.[1] && resMatch[2]) {
-        pixels = Number(resMatch[1]) * Number(resMatch[2]);
-      }
+      if (resMatch?.[2]) height = Number(resMatch[2]);
       const next = lines[i + 1]?.trim() ?? "";
       if (next && !next.startsWith("#") && next.startsWith("http")) {
-        const score = pixels * 1000 + bw;
-        if (score > bestScore) {
-          bestScore = score;
-          bestUrl = next;
-        }
+        variants.push({ url: next, height, bandwidth });
       }
     }
-    return bestUrl;
+    return variants;
+  }
+
+  function recordTwitchPrimaryMaster(masterM3u8: string): void {
+    if (!masterM3u8.includes("#EXT-X-STREAM-INF:")) return;
+    const variants = parseTwitchVariants(masterM3u8);
+    if (!variants.length) return;
+    if (twitchVariantInfo.size > 128) twitchVariantInfo.clear();
+    for (const v of variants) {
+      const info = { height: v.height, bandwidth: v.bandwidth };
+      twitchVariantInfo.set(v.url, info);
+      twitchVariantInfo.set(stripQueryHash(v.url), info);
+    }
+  }
+
+  function pickMatchedVariant(
+    variants: TwitchVariant[],
+    targetHeight: number,
+    targetBandwidth: number,
+  ): string | null {
+    if (!variants.length) return null;
+    if (targetHeight <= 0 && targetBandwidth <= 0) {
+      let best = variants[0];
+      for (const v of variants) {
+        if (
+          v.height > (best?.height ?? 0) ||
+          (v.height === (best?.height ?? 0) && v.bandwidth > (best?.bandwidth ?? 0))
+        ) {
+          best = v;
+        }
+      }
+      return best?.url ?? null;
+    }
+    let best = variants[0];
+    let bestScore = Infinity;
+    for (const v of variants) {
+      const hDiff =
+        targetHeight > 0 && v.height > 0
+          ? Math.abs(v.height - targetHeight) * 10000 +
+            (v.height > targetHeight ? 500 : 0)
+          : 0;
+      const bwDiff =
+        targetBandwidth > 0
+          ? Math.abs(v.bandwidth - targetBandwidth) / 1000
+          : -v.bandwidth / 1e6;
+      const score = hDiff + bwDiff;
+      if (score < bestScore) {
+        bestScore = score;
+        best = v;
+      }
+    }
+    return best?.url ?? null;
+  }
+
+  async function fetchCleanMediaFromVariants(
+    rawFetch: typeof globalThis.fetch,
+    variants: TwitchVariant[],
+    targetHeight: number,
+    targetBandwidth: number,
+    fullCacheKey: string,
+  ): Promise<string | null> {
+    const variantUrl = pickMatchedVariant(variants, targetHeight, targetBandwidth);
+    if (!variantUrl) return null;
+    const signal = timeoutSignal(2000);
+    const mediaRes = await Reflect.apply(rawFetch, globalThis, [
+      variantUrl,
+      signal ? { signal } : undefined,
+    ]);
+    if (!mediaRes.ok) return null;
+    const mediaText = await Reflect.apply(origRespText, mediaRes, []);
+    if (!hasTwitchAdCue(mediaText) && mediaText.includes("#EXTINF:")) {
+      twitchBackupCache = {
+        key: fullCacheKey,
+        text: mediaText,
+        ts: Date.now(),
+      };
+      return mediaText;
+    }
+    return null;
   }
 
   async function fetchTwitchBackupPlaylist(
     rawFetch: typeof globalThis.fetch,
+    primaryUrl = "",
   ): Promise<string | null> {
     const target = currentTwitchTarget();
     const cacheKey = target.channel
@@ -873,28 +1047,55 @@
         ? "vod:" + target.vodId
         : "";
     if (!cacheKey) return null;
+    const quality =
+      (primaryUrl &&
+        (twitchVariantInfo.get(primaryUrl) ??
+          twitchVariantInfo.get(stripQueryHash(primaryUrl)))) ||
+      undefined;
+    const targetHeight = quality?.height ?? 0;
+    const targetBandwidth = quality?.bandwidth ?? 0;
+    const fullCacheKey = `${cacheKey}|${targetHeight}`;
     const now = Date.now();
     if (
       twitchBackupCache &&
-      twitchBackupCache.key === cacheKey &&
-      now - twitchBackupCache.ts < 3500
+      twitchBackupCache.key === fullCacheKey &&
+      now - twitchBackupCache.ts < 1800
     ) {
       return twitchBackupCache.text;
     }
-    if (twitchBackupInFlight) return twitchBackupInFlight;
+    const existing = twitchBackupInFlight.get(fullCacheKey);
+    if (existing) return existing;
 
-    twitchBackupInFlight = (async () => {
+    const job = (async (): Promise<string | null> => {
       try {
+        if (
+          twitchMasterCache &&
+          twitchMasterCache.key === cacheKey &&
+          now - twitchMasterCache.ts < 300_000
+        ) {
+          const fast = await fetchCleanMediaFromVariants(
+            rawFetch,
+            twitchMasterCache.variants,
+            targetHeight,
+            targetBandwidth,
+            fullCacheKey,
+          );
+          if (fast) return fast;
+          twitchMasterCache = null;
+        }
+
         const isVod = Boolean(target.vodId);
         const query = isVod
           ? `query PlaybackAccessToken_Template($id: ID!, $playerType: String!) { videoPlaybackAccessToken(id: $id, params: {platform: "web", playerBackend: "mediaplayer", playerType: $playerType}) { value signature } }`
           : `query PlaybackAccessToken_Template($login: String!, $playerType: String!) { streamPlaybackAccessToken(channelName: $login, params: {platform: "web", playerBackend: "mediaplayer", playerType: $playerType}) { value signature } }`;
 
         for (const playerType of ["embed", "popout", "autoplay"]) {
+          const gqlSignal = timeoutSignal(2000);
           const gqlRes = await Reflect.apply(rawFetch, globalThis, [
             "https://gql.twitch.tv/gql",
             {
               method: "POST",
+              ...(gqlSignal ? { signal: gqlSignal } : {}),
               headers: {
                 "Client-Id": twitchClientId,
                 "Content-Type": "application/json",
@@ -935,41 +1136,53 @@
             sig: tokObj.signature,
             token: tokObj.value,
           });
+          const masterSignal = timeoutSignal(2000);
           const masterRes = await Reflect.apply(rawFetch, globalThis, [
             `${base}?${params.toString()}`,
+            masterSignal ? { signal: masterSignal } : undefined,
           ]);
           if (!masterRes.ok) continue;
           const masterText = await Reflect.apply(origRespText, masterRes, []);
-          const variantUrl = pickHighestResVariant(masterText);
-          if (!variantUrl) continue;
-          const mediaRes = await Reflect.apply(rawFetch, globalThis, [
-            variantUrl,
-          ]);
-          if (!mediaRes.ok) continue;
-          const mediaText = await Reflect.apply(origRespText, mediaRes, []);
-          if (!hasTwitchAdCue(mediaText) && mediaText.includes("#EXTINF:")) {
-            twitchBackupCache = {
+          const variants = parseTwitchVariants(masterText);
+          if (!variants.length) continue;
+          const clean = await fetchCleanMediaFromVariants(
+            rawFetch,
+            variants,
+            targetHeight,
+            targetBandwidth,
+            fullCacheKey,
+          );
+          if (clean) {
+            twitchMasterCache = {
               key: cacheKey,
-              text: mediaText,
+              variants,
               ts: Date.now(),
             };
-            return mediaText;
+            return clean;
           }
         }
       } catch {
-        // Ignore network/GQL failures and fall back gracefully.
+        // Ignore network/GQL/timeout failures and fall back gracefully.
       } finally {
-        twitchBackupInFlight = null;
+        twitchBackupInFlight.delete(fullCacheKey);
       }
       return null;
     })();
-    return twitchBackupInFlight;
+    twitchBackupInFlight.set(fullCacheKey, job);
+    return job;
   }
 
-  function extractHlsSegments(m3u8: string): Array<{ meta: string[]; uri: string }> {
+  interface HlsSegmentEntry {
+    meta: string[];
+    uri: string;
+    pdtMs: number;
+  }
+
+  function extractHlsSegments(m3u8: string): HlsSegmentEntry[] {
     const lines = m3u8.split(/\r?\n/);
-    const segs: Array<{ meta: string[]; uri: string }> = [];
+    const segs: HlsSegmentEntry[] = [];
     let meta: string[] = [];
+    let pdtMs = NaN;
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i] ?? "";
       const trimmed = line.trim();
@@ -982,14 +1195,65 @@
           trimmed.startsWith("#EXT-X-KEY:") ||
           trimmed.startsWith("#EXT-X-MAP:")
         ) {
+          if (trimmed.startsWith("#EXT-X-PROGRAM-DATE-TIME:")) {
+            const parsed = Date.parse(trimmed.slice("#EXT-X-PROGRAM-DATE-TIME:".length));
+            if (Number.isFinite(parsed)) pdtMs = parsed;
+          }
           meta.push(line);
         }
         continue;
       }
-      segs.push({ meta, uri: line });
+      segs.push({ meta, uri: line, pdtMs });
       meta = [];
+      pdtMs = NaN;
     }
     return segs;
+  }
+
+  function pickStickyBackupSegment(
+    segKey: string,
+    adPdtMs: number,
+    backupSegs: HlsSegmentEntry[],
+    usedUris: Set<string>,
+    fallbackCursor: { idx: number },
+  ): HlsSegmentEntry | undefined {
+    const cached = twitchAdSegMap.get(segKey);
+    if (cached) return { ...cached, pdtMs: adPdtMs };
+
+    let chosen: HlsSegmentEntry | undefined;
+    if (Number.isFinite(adPdtMs)) {
+      let bestDiff = Infinity;
+      for (const cand of backupSegs) {
+        if (!Number.isFinite(cand.pdtMs) || usedUris.has(cand.uri)) continue;
+        const diff = Math.abs(cand.pdtMs - adPdtMs);
+        if (diff < bestDiff) {
+          bestDiff = diff;
+          chosen = cand;
+        }
+      }
+    }
+    if (!chosen) {
+      while (fallbackCursor.idx < backupSegs.length) {
+        const cand = backupSegs[fallbackCursor.idx++];
+        if (cand && !usedUris.has(cand.uri)) {
+          chosen = cand;
+          break;
+        }
+      }
+      if (!chosen) {
+        chosen = backupSegs[fallbackCursor.idx % backupSegs.length];
+        fallbackCursor.idx++;
+      }
+    }
+    if (chosen) {
+      usedUris.add(chosen.uri);
+      if (twitchAdSegMap.size > 300) {
+        const firstKey = twitchAdSegMap.keys().next().value;
+        if (firstKey !== undefined) twitchAdSegMap.delete(firstKey);
+      }
+      twitchAdSegMap.set(segKey, { meta: chosen.meta, uri: chosen.uri });
+    }
+    return chosen;
   }
 
   function swapTwitchAdSegments(primaryM3u8: string, backupM3u8: string): string {
@@ -998,9 +1262,18 @@
 
     const lines = primaryM3u8.split(/\r?\n/);
     const out: string[] = [];
+    const usedUris = new Set<string>();
+    const fallbackCursor = { idx: 0 };
     let inAd = false;
-    let backupIdx = 0;
-    let pendingMeta: string[] = [];
+    let wasInAd = false;
+    let currentPdt = "";
+    let currentPdtMs = NaN;
+    let lastWasDisc = false;
+
+    const pushLine = (line: string) => {
+      out.push(line);
+      lastWasDisc = line.toUpperCase().startsWith("#EXT-X-DISCONTINUITY");
+    };
 
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i] ?? "";
@@ -1015,44 +1288,66 @@
           continue;
         }
         inAd = false;
-        out.push(line);
+        pushLine(line);
         continue;
       }
-      if (upper.startsWith("#EXT-X-CUE-OUT") || upper.startsWith("#EXT-X-DISCONTINUITY")) {
-        if (upper.includes("AD")) inAd = true;
-        else if (!inAd) out.push(line);
+      if (upper.startsWith("#EXT-X-CUE-OUT")) {
+        inAd = true;
         continue;
       }
       if (upper.startsWith("#EXT-X-CUE-IN")) {
         inAd = false;
         continue;
       }
+      if (upper.startsWith("#EXT-X-DISCONTINUITY")) {
+        if (upper.includes("AD")) inAd = true;
+        else if (!inAd) pushLine(line);
+        continue;
+      }
       if (line.startsWith("#")) {
+        if (upper.startsWith("#EXT-X-PROGRAM-DATE-TIME:")) {
+          currentPdt = line.slice("#EXT-X-PROGRAM-DATE-TIME:".length).trim();
+          currentPdtMs = Date.parse(currentPdt);
+        }
         if (
           inAd &&
           (upper.startsWith("#EXTINF:") ||
             upper.startsWith("#EXT-X-PROGRAM-DATE-TIME:") ||
             upper.startsWith("#EXT-X-TWITCH-PREFETCH:"))
         ) {
-          pendingMeta.push(line);
-        } else {
-          out.push(line);
+          continue;
         }
+        pushLine(line);
         continue;
       }
       if (!line.trim()) continue;
       if (inAd) {
-        const replacement = backupSegs[backupIdx % backupSegs.length];
-        backupIdx++;
-        if (replacement) {
-          for (const m of replacement.meta) out.push(m);
-          out.push(replacement.uri);
+        if (!wasInAd && out.length > 0 && !lastWasDisc) {
+          pushLine("#EXT-X-DISCONTINUITY");
         }
-        pendingMeta = [];
+        wasInAd = true;
+        const segKey = currentPdt || line.trim();
+        const replacement = pickStickyBackupSegment(
+          segKey,
+          currentPdtMs,
+          backupSegs,
+          usedUris,
+          fallbackCursor,
+        );
+        if (replacement) {
+          for (const m of replacement.meta) pushLine(m);
+          pushLine(replacement.uri);
+        }
+        currentPdt = "";
+        currentPdtMs = NaN;
       } else {
-        for (const m of pendingMeta) out.push(m);
-        pendingMeta = [];
-        out.push(line);
+        if (wasInAd && !lastWasDisc) {
+          pushLine("#EXT-X-DISCONTINUITY");
+        }
+        wasInAd = false;
+        currentPdt = "";
+        currentPdtMs = NaN;
+        pushLine(line);
       }
     }
     return out.join("\n");
@@ -1060,7 +1355,7 @@
 
   function isAdCreativeSegmentUrl(url: string): boolean {
     const lower = url.toLowerCase();
-    return (
+    if (
       lower.includes("dai.google.com") ||
       lower.includes("doubleclick.net") ||
       lower.includes("googlesyndication.com") ||
@@ -1070,38 +1365,103 @@
       lower.includes("fwmrm.net") ||
       lower.includes("jioads") ||
       lower.includes("bifrost-api.hotstar.com") ||
-      lower.includes("preroll") ||
-      lower.includes("midroll") ||
-      lower.includes("/ads/") ||
-      lower.includes("/ad/") ||
       lower.includes("stitched-ad")
+    ) {
+      return true;
+    }
+    const clean = stripQueryHash(lower);
+    return /\/(?:ads|adserver|preroll|midroll|postroll|adbreak|ad_break)(?:\/|[._-]|$)/.test(
+      clean,
+    );
+  }
+
+  function parseIsoDuration(raw: string): number {
+    const m =
+      /^P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+(?:\.\d+)?)S)?)?$/i.exec(
+        raw.trim(),
+      );
+    if (!m) return NaN;
+    const days = Number(m[1] ?? 0);
+    const hours = Number(m[2] ?? 0);
+    const mins = Number(m[3] ?? 0);
+    const secs = Number(m[4] ?? 0);
+    if (![days, hours, mins, secs].every(Number.isFinite)) return NaN;
+    return days * 86400 + hours * 3600 + mins * 60 + secs;
+  }
+
+  function formatIsoDuration(sec: number): string {
+    return `PT${Number(Math.max(0, sec).toFixed(3))}S`;
+  }
+
+  function extractPeriodMediaUrls(xml: string): string[] {
+    const urls: string[] = [];
+    const baseRe = /<BaseURL\b[^>]*>([^<]+)<\/BaseURL>/gi;
+    let m: RegExpExecArray | null;
+    while ((m = baseRe.exec(xml)) !== null) {
+      if (m[1]) urls.push(m[1].trim());
+    }
+    const attrRe = /\b(?:media|initialization)\s*=\s*["']([^"']+)["']/gi;
+    while ((m = attrRe.exec(xml)) !== null) {
+      if (m[1]) urls.push(m[1].trim());
+    }
+    return urls;
+  }
+
+  function shiftPeriodStartAttr(xml: string, newStart: number): string {
+    return xml.replace(
+      /^(<Period\b[^>]*\bstart\s*=\s*)(["'])[^"']*\2/i,
+      `$1$2${formatIsoDuration(newStart)}$2`,
     );
   }
 
   function stripDashAdPeriods(mpd: string): string {
     if (!mpd || !mpd.includes("<Period")) return mpd;
+    const isDynamic = /\btype\s*=\s*["']dynamic["']/i.test(mpd);
     const periodRe = /<Period\b[^>]*>[\s\S]*?<\/Period>|<Period\b[^>]*\/>/gi;
-    const matches: Array<{ start: number; end: number; xml: string; isAd: boolean }> = [];
+    interface DashPeriod {
+      start: number;
+      end: number;
+      xml: string;
+      isAd: boolean;
+      startSec: number;
+      durSec: number;
+    }
+    const matches: DashPeriod[] = [];
     let m: RegExpExecArray | null;
     while ((m = periodRe.exec(mpd)) !== null) {
       const xml = m[0];
       const openTag = /^<Period\b[^>]*>/i.exec(xml)?.[0] ?? "";
       const idAttr = /\bid\s*=\s*["']([^"']+)["']/i.exec(openTag)?.[1] ?? "";
-      const isAdId = /(?:^|[-_])(ad|ads|preroll|midroll|postroll|dai|ssai|bumper|promo)(?:[-_\d]|$)/i.test(
+      const startAttr = /\bstart\s*=\s*["']([^"']+)["']/i.exec(openTag)?.[1] ?? "";
+      const durAttr = /\bduration\s*=\s*["']([^"']+)["']/i.exec(openTag)?.[1] ?? "";
+      const isAdId = /(?:^|[-_])(ad|ads|adbreak|preroll|midroll|postroll|dai|ssai|bumper|promo)(?:[-_\d]|$)/i.test(
         idAttr,
       );
-      const hasAdContent =
-        isAdCreativeSegmentUrl(xml) ||
-        (/<EventStream\b[^>]*scte35/i.test(xml) &&
-          /(?:ad|splice|break|opportunity)/i.test(xml));
+      const hasAdUrl = extractPeriodMediaUrls(xml).some(isAdCreativeSegmentUrl);
       matches.push({
         start: m.index,
         end: m.index + xml.length,
         xml,
-        isAd: isAdId || hasAdContent,
+        isAd: hasAdUrl || (!isDynamic && isAdId),
+        startSec: startAttr ? parseIsoDuration(startAttr) : NaN,
+        durSec: durAttr ? parseIsoDuration(durAttr) : NaN,
       });
     }
     if (!matches.length) return mpd;
+    for (let i = 0; i < matches.length; i++) {
+      const cur = matches[i];
+      const nxt = matches[i + 1];
+      if (
+        cur &&
+        nxt &&
+        !Number.isFinite(cur.durSec) &&
+        Number.isFinite(cur.startSec) &&
+        Number.isFinite(nxt.startSec) &&
+        nxt.startSec >= cur.startSec
+      ) {
+        cur.durSec = nxt.startSec - cur.startSec;
+      }
+    }
     const contentPeriods = matches.filter((p) => !p.isAd);
     // Preserve original MPD if no content Period would remain.
     if (!contentPeriods.length || contentPeriods.length === matches.length) {
@@ -1109,13 +1469,59 @@
     }
     let out = "";
     let cursor = 0;
+    let removedSec = 0;
     for (const p of matches) {
       out += mpd.slice(cursor, p.start);
-      if (!p.isAd) out += p.xml;
+      if (p.isAd) {
+        if (Number.isFinite(p.durSec)) removedSec += p.durSec;
+      } else if (!isDynamic && removedSec > 0 && Number.isFinite(p.startSec)) {
+        out += shiftPeriodStartAttr(p.xml, p.startSec - removedSec);
+      } else {
+        out += p.xml;
+      }
       cursor = p.end;
     }
     out += mpd.slice(cursor);
+    if (!isDynamic && removedSec > 0) {
+      out = out.replace(
+        /(<MPD\b[^>]*\bmediaPresentationDuration\s*=\s*)(["'])([^"']*)\2/i,
+        (full, prefix: string, q: string, durVal: string) => {
+          const total = parseIsoDuration(durVal);
+          if (!Number.isFinite(total)) return full;
+          return `${prefix}${q}${formatIsoDuration(total - removedSec)}${q}`;
+        },
+      );
+    }
     return out;
+  }
+
+  function isHlsHeaderTag(u: string): boolean {
+    return (
+      u.startsWith("#EXTM3U") ||
+      u.startsWith("#EXT-X-VERSION") ||
+      u.startsWith("#EXT-X-TARGETDURATION") ||
+      u.startsWith("#EXT-X-MEDIA-SEQUENCE") ||
+      u.startsWith("#EXT-X-DISCONTINUITY-SEQUENCE") ||
+      u.startsWith("#EXT-X-PLAYLIST-TYPE") ||
+      u.startsWith("#EXT-X-INDEPENDENT-SEGMENTS") ||
+      u.startsWith("#EXT-X-START") ||
+      u.startsWith("#EXT-X-SERVER-CONTROL") ||
+      u.startsWith("#EXT-X-PART-INF") ||
+      u.startsWith("#EXT-X-ALLOW-CACHE") ||
+      u.startsWith("#EXT-X-I-FRAMES-ONLY")
+    );
+  }
+
+  function isAdDateRangeTag(u: string): boolean {
+    if (!u.startsWith("#EXT-X-DATERANGE")) return false;
+    return (
+      u.includes("SCTE35-OUT") ||
+      u.includes("SCTE35-IN") ||
+      u.includes("STITCHED-AD") ||
+      u.includes('CLASS="AD"') ||
+      u.includes("X-ASSET-URI") ||
+      u.includes("X-ASSET-LIST")
+    );
   }
 
   function stripHlsAdCues(m3u8: string): string {
@@ -1136,78 +1542,97 @@
 
     const lines = m3u8.split(/\r?\n/);
     const header: string[] = [];
-    const blocks: Array<{
+    interface HlsBlock {
       isDiscontinuity: boolean;
       lines: string[];
       hasAdCue: boolean;
       hasAdSeg: boolean;
       segCount: number;
-    }> = [];
-    let current: {
-      isDiscontinuity: boolean;
-      lines: string[];
-      hasAdCue: boolean;
-      hasAdSeg: boolean;
-      segCount: number;
-    } | null = null;
+      entryMap: string;
+      entryKey: string;
+      exitMap: string;
+      exitKey: string;
+    }
+    const blocks: HlsBlock[] = [];
+    let current: HlsBlock | null = null;
     let inCue = false;
+    let activeMap = "";
+    let activeKey = "";
+
+    const newBlock = (isDiscontinuity: boolean, initialLines: string[]): HlsBlock => ({
+      isDiscontinuity,
+      lines: initialLines,
+      hasAdCue: false,
+      hasAdSeg: false,
+      segCount: 0,
+      entryMap: activeMap,
+      entryKey: activeKey,
+      exitMap: activeMap,
+      exitKey: activeKey,
+    });
 
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i] ?? "";
       const u = line.toUpperCase();
-      if (
-        !current &&
-        (u.startsWith("#EXTM3U") ||
-          u.startsWith("#EXT-X-VERSION") ||
-          u.startsWith("#EXT-X-TARGETDURATION") ||
-          u.startsWith("#EXT-X-MEDIA-SEQUENCE") ||
-          u.startsWith("#EXT-X-PLAYLIST-TYPE") ||
-          u.startsWith("#EXT-X-INDEPENDENT-SEGMENTS"))
-      ) {
+      if (!current && !inCue && isHlsHeaderTag(u)) {
         header.push(line);
+        continue;
+      }
+      if (isAdDateRangeTag(u)) {
         continue;
       }
       if (u.startsWith("#EXT-X-DISCONTINUITY")) {
         if (current) blocks.push(current);
-        current = {
-          isDiscontinuity: true,
-          lines: [line],
-          hasAdCue: inCue,
-          hasAdSeg: false,
-          segCount: 0,
-        };
+        current = newBlock(true, [line]);
+        if (inCue) current.hasAdCue = true;
         continue;
       }
-      if (!current) {
-        current = {
-          isDiscontinuity: false,
-          lines: [],
-          hasAdCue: false,
-          hasAdSeg: false,
-          segCount: 0,
-        };
+      if (u.startsWith("#EXT-X-CUE-OUT") && !u.startsWith("#EXT-X-CUE-OUT-CONT")) {
+        if (current && current.segCount > 0) {
+          blocks.push(current);
+          current = newBlock(false, []);
+        } else if (!current) {
+          current = newBlock(false, []);
+        }
+        inCue = true;
+        current.hasAdCue = true;
+        continue;
       }
-      if (
-        u.startsWith("#EXT-X-CUE-OUT") ||
-        (u.startsWith("#EXT-X-DATERANGE") &&
-          (u.includes("SCTE35-OUT") ||
-            u.includes("STITCHED-AD") ||
-            u.includes('CLASS="AD"')))
-      ) {
+      if (u.startsWith("#EXT-X-CUE-OUT-CONT")) {
+        if (!current) current = newBlock(false, []);
         inCue = true;
         current.hasAdCue = true;
         continue;
       }
       if (u.startsWith("#EXT-X-CUE-IN")) {
         inCue = false;
+        if (current) {
+          blocks.push(current);
+          current = null;
+        }
         continue;
       }
       if (u.startsWith("#EXT-X-ENDLIST")) {
         continue;
       }
+      if (!current) {
+        current = newBlock(false, []);
+      }
       if (inCue) {
         current.hasAdCue = true;
+        current.lines.push(line);
+        if (!line.startsWith("#") && line.trim()) {
+          current.segCount++;
+          if (isAdCreativeSegmentUrl(line)) current.hasAdSeg = true;
+        }
         continue;
+      }
+      if (u.startsWith("#EXT-X-MAP:")) {
+        activeMap = line;
+        current.exitMap = line;
+      } else if (u.startsWith("#EXT-X-KEY:")) {
+        activeKey = line;
+        current.exitKey = line;
       }
       current.lines.push(line);
       if (!line.startsWith("#") && line.trim()) {
@@ -1217,19 +1642,112 @@
     }
     if (current) blocks.push(current);
 
-    const kept = blocks.filter(
-      (b) => !(b.hasAdSeg || (b.hasAdCue && (isVod || b.segCount === 0))),
-    );
-    const totalSegs = kept.reduce((acc, b) => acc + b.segCount, 0);
+    const shouldDropBlock = (b: HlsBlock, index: number, seenKept: boolean): boolean => {
+      if (b.hasAdSeg) return true;
+      if (!b.hasAdCue) return false;
+      if (isVod) return true;
+      // On live playlists, only strip leading prerolls so mid-window MEDIA-SEQUENCE never shifts.
+      return !seenKept && index === 0;
+    };
+
+    const kept: Array<{ block: HlsBlock; needDisc: boolean; prevExitMap: string; prevExitKey: string }> = [];
+    let seenKept = false;
+    let droppedAfterKept = false;
+    let removedLeadingSegs = 0;
+    let removedLeadingDiscs = 0;
+    let lastKeptExitMap = "";
+    let lastKeptExitKey = "";
+
+    for (let i = 0; i < blocks.length; i++) {
+      const b = blocks[i];
+      if (!b) continue;
+      if (shouldDropBlock(b, i, seenKept)) {
+        if (!seenKept) {
+          removedLeadingSegs += b.segCount;
+          if (b.isDiscontinuity) removedLeadingDiscs++;
+        } else {
+          droppedAfterKept = true;
+        }
+        continue;
+      }
+      if (b.segCount === 0 && !b.lines.some((l) => l.trim().startsWith("#EXT-X-MAP:") || l.trim().startsWith("#EXT-X-KEY:"))) {
+        continue;
+      }
+      kept.push({
+        block: b,
+        needDisc: seenKept && droppedAfterKept,
+        prevExitMap: lastKeptExitMap,
+        prevExitKey: lastKeptExitKey,
+      });
+      seenKept = true;
+      droppedAfterKept = false;
+      lastKeptExitMap = b.exitMap;
+      lastKeptExitKey = b.exitKey;
+    }
+
+    const totalSegs = kept.reduce((acc, k) => acc + k.block.segCount, 0);
     if (totalSegs === 0) return m3u8;
 
-    const rebuilt: string[] = [...header];
+    let droppedFirstDisc = false;
+    const firstBlock = kept[0]?.block;
+    if (firstBlock && firstBlock.isDiscontinuity) {
+      droppedFirstDisc = true;
+      removedLeadingDiscs++;
+    }
+
+    const rebuilt: string[] = header.map((h) => {
+      const u = h.toUpperCase();
+      if (!isVod && removedLeadingSegs > 0 && u.startsWith("#EXT-X-MEDIA-SEQUENCE:")) {
+        const cur = Number(h.slice("#EXT-X-MEDIA-SEQUENCE:".length).trim());
+        if (Number.isFinite(cur)) return `#EXT-X-MEDIA-SEQUENCE:${cur + removedLeadingSegs}`;
+      }
+      if (!isVod && removedLeadingDiscs > 0 && u.startsWith("#EXT-X-DISCONTINUITY-SEQUENCE:")) {
+        const cur = Number(h.slice("#EXT-X-DISCONTINUITY-SEQUENCE:".length).trim());
+        if (Number.isFinite(cur)) {
+          return `#EXT-X-DISCONTINUITY-SEQUENCE:${cur + removedLeadingDiscs}`;
+        }
+      }
+      return h;
+    });
+
     for (let i = 0; i < kept.length; i++) {
-      const b = kept[i];
-      if (!b) continue;
+      const entry = kept[i];
+      if (!entry) continue;
+      const b = entry.block;
+      const startsWithDisc = b.lines.some((l) =>
+        l.toUpperCase().startsWith("#EXT-X-DISCONTINUITY"),
+      );
+      if (entry.needDisc && !startsWithDisc) {
+        rebuilt.push("#EXT-X-DISCONTINUITY");
+      }
+      let hasOwnMapBeforeSeg = false;
+      let hasOwnKeyBeforeSeg = false;
       for (const l of b.lines) {
-        if (i === 0 && l.toUpperCase().startsWith("#EXT-X-DISCONTINUITY")) {
+        const lu = l.toUpperCase();
+        if (lu.startsWith("#EXT-X-MAP:")) hasOwnMapBeforeSeg = true;
+        else if (lu.startsWith("#EXT-X-KEY:")) hasOwnKeyBeforeSeg = true;
+        else if (!l.startsWith("#") && l.trim()) break;
+      }
+      let insertedCarryState = false;
+      const emitCarryState = () => {
+        if (insertedCarryState) return;
+        insertedCarryState = true;
+        if (!hasOwnMapBeforeSeg && b.entryMap && b.entryMap !== entry.prevExitMap) {
+          rebuilt.push(b.entryMap);
+        }
+        if (!hasOwnKeyBeforeSeg && b.entryKey && b.entryKey !== entry.prevExitKey) {
+          rebuilt.push(b.entryKey);
+        }
+      };
+
+      for (const l of b.lines) {
+        const lu = l.toUpperCase();
+        if (i === 0 && droppedFirstDisc && lu.startsWith("#EXT-X-DISCONTINUITY")) {
+          emitCarryState();
           continue;
+        }
+        if (!l.startsWith("#") && l.trim()) {
+          emitCarryState();
         }
         rebuilt.push(l);
       }
@@ -1286,9 +1804,9 @@
 
   // Fast O(1) string pre-check so JSON.parse does zero tree walking on clean payloads.
   const YT_PARSE_HINT =
-    /adPlacements|playerAds|adSlots|adBreakHeartbeatParams|adConfig|enforcementMessageViewModel|adSlotRenderer|promotedSparkles|displayAdRenderer|bannerPromoRenderer|statementBannerRenderer|mealbarPromoRenderer|inFeedAdLayoutRenderer|searchPyvRenderer|promotedVideoRenderer|compactPromotedVideoRenderer|carouselAdRenderer|brandVideoSingletonRenderer|adSlotMetadata|"isAd"/;
+    /adPlacements|playerAds|adSlots|adBreakHeartbeatParams|enforcementMessageViewModel|adSlotRenderer|promotedSparkles|displayAdRenderer|bannerPromoRenderer|statementBannerRenderer|mealbarPromoRenderer|inFeedAdLayoutRenderer|searchPyvRenderer|promotedVideoRenderer|compactPromotedVideoRenderer|carouselAdRenderer|brandVideoSingletonRenderer|actionCompanionAdRenderer|companionAdRenderer|instreamVideoAdRenderer|linearAdSequenceRenderer|mastheadAdRenderer|adSlotMetadata|"isAd"/;
   const OTT_PARSE_HINT =
-    /adBreaks|ad_breaks|adBreaksV2|adSlots|adSlot|adConfig|adInfo|adMetadata|adTagUrl|ad_markers|adBreak|adBreakLocation|advertsById|ad_url|adInsertionMode|adServe|adUnit|adResponse|bifrostAds|auxiliaryContent|auxiliary|cuePoints|preroll|midroll|postroll|preRoll|midRoll|postRoll|daiConfig|dai_url|vastUrl|vastTag|vmapUrl|ssai|freewheel|adverts|playbackAdContext|"advertising"|"ads"|"adType"|"adBreakId"/;
+    /adBreaks|ad_breaks|adBreaksV2|adSlots|adSlot|adConfig|adInfo|adMetadata|adTagUrl|ad_markers|adBreak|adBreakLocation|advertsById|ad_url|adInsertionMode|adServe|adUnit|adResponse|adManager|bifrostAds|auxiliaryContent|cuePoints|preroll|midroll|postroll|preRoll|midRoll|postRoll|daiConfig|dai_url|vastUrl|vastTag|vmapUrl|ssai|freewheel|adverts|playbackAdContext|"advertising"|"ads"|"adBreakId"|"ima"/;
 
   if (
     isOttJsonHost &&
@@ -1307,7 +1825,7 @@
           result !== null &&
           typeof raw === "string" &&
           raw.length > 32 &&
-          (hintRe.test(raw) || raw.includes("\\u"))
+          hintRe.test(raw)
         ) {
           prunePlatformJson(result);
         }
@@ -1450,9 +1968,9 @@
         );
       }
 
+      const isTwitchMaster = isTwitch && lowerUrl.includes("usher.ttvnw.net");
       const inspectPlaylist = shouldInspectPlaylistUrl(lowerUrl);
-      const inspectJson = shouldInspectJsonUrl(absUrl);
-      if (!inspectPlaylist && !inspectJson) {
+      if (!inspectPlaylist && !isTwitchMaster) {
         return Reflect.apply(origFetch, ctx, args);
       }
 
@@ -1471,14 +1989,27 @@
           ) {
             return origRes;
           }
+          const ct = (origRes.headers.get("content-type") ?? "").toLowerCase();
+          if (
+            ct.startsWith("video/") ||
+            ct.startsWith("audio/") ||
+            ct.startsWith("image/") ||
+            ct.startsWith("font/")
+          ) {
+            return origRes;
+          }
           const resUrl = origRes.url || absUrl;
           const clone = origRes.clone();
           // Bypass wrapped Response.prototype.text so wrappedFetch sees raw unpruned payload.
           const text = await Reflect.apply(origRespText, clone, []);
 
+          if (isTwitchMaster) {
+            recordTwitchPrimaryMaster(text);
+          }
+
           if (inspectPlaylist) {
             if (isTwitch && hasTwitchAdCue(text)) {
-              const backup = await fetchTwitchBackupPlaylist(origFetch);
+              const backup = await fetchTwitchBackupPlaylist(origFetch, resUrl);
               if (backup) {
                 const swapped = swapTwitchAdSegments(text, backup);
                 if (swapped !== text) {
@@ -1491,24 +2022,8 @@
                 return buildPatchedResponse(origRes, stripped);
               }
             }
-            checkedResponses.add(origRes);
-            return origRes;
           }
-
-          if (inspectJson) {
-            const trimmed = text.trimStart();
-            if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
-              const parsed: unknown = origJsonParse(trimmed);
-              if (prunePlatformJson(parsed, resUrl)) {
-                return buildPatchedResponse(
-                  origRes,
-                  JSON.stringify(parsed),
-                  "application/json",
-                );
-              }
-            }
-            checkedResponses.add(origRes);
-          }
+          checkedResponses.add(origRes);
           return origRes;
         } catch {
           return origRes;
@@ -1598,9 +2113,12 @@
         }
         return p.then(async (txt: string) => {
           try {
-            if (isTwitch && hasTwitchAdCue(txt)) {
-              const backup = await fetchTwitchBackupPlaylist(origFetch);
-              if (backup) return swapTwitchAdSegments(txt, backup);
+            if (isTwitch) {
+              if (txt.includes("#EXT-X-STREAM-INF:")) recordTwitchPrimaryMaster(txt);
+              if (hasTwitchAdCue(txt)) {
+                const backup = await fetchTwitchBackupPlaylist(origFetch, resUrl);
+                if (backup) return swapTwitchAdSegments(txt, backup);
+              }
             }
             return transformTextSync(resUrl, txt);
           } catch {
@@ -1656,6 +2174,8 @@
     ): void {
       try {
         xhrCache.delete(this);
+        delete (this as unknown as Record<string, unknown>).responseText;
+        delete (this as unknown as Record<string, unknown>).response;
         const method = String(args[0] ?? "GET").toUpperCase();
         const rawUrl = String(args[1] ?? "");
         const absUrl = isIgnoredScheme(rawUrl) ? rawUrl : toAbsUrl(rawUrl);
@@ -1876,12 +2396,17 @@
     !(OrigWorker as unknown as Record<symbol, unknown>)[SYM_WORKER]
   ) {
     function patchManifestString(val: string): string {
-      if (isTwitch && val.includes("#EXTM3U") && hasTwitchAdCue(val)) {
-        if (twitchBackupCache && Date.now() - twitchBackupCache.ts < 8000) {
-          return swapTwitchAdSegments(val, twitchBackupCache.text);
+      if (isTwitch && val.includes("#EXTM3U")) {
+        if (val.includes("#EXT-X-STREAM-INF:")) {
+          recordTwitchPrimaryMaster(val);
         }
-        void fetchTwitchBackupPlaylist(origFetch);
-        return val;
+        if (hasTwitchAdCue(val)) {
+          if (twitchBackupCache && Date.now() - twitchBackupCache.ts < 8000) {
+            return swapTwitchAdSegments(val, twitchBackupCache.text);
+          }
+          void fetchTwitchBackupPlaylist(origFetch);
+          return val;
+        }
       }
       if (val.includes("#EXTM3U")) return stripHlsAdCues(val);
       if (val.includes("<Period") && val.includes("<MPD")) {
@@ -1942,13 +2467,57 @@
             enumerable: true,
             writable: true,
             value: (message: unknown, transfer?: Transferable[]) => {
-              const patched = inspectWorkerPlaylistMessage(message);
+              let payload = message;
+              try {
+                payload = inspectWorkerPlaylistMessage(message);
+              } catch {
+                // Keep original message on frozen/non-writable objects.
+              }
               return transfer !== undefined
-                ? origPost(patched, transfer)
-                : origPost(patched);
+                ? origPost(payload, transfer)
+                : origPost(payload);
             },
           });
+
           const origAdd = worker.addEventListener.bind(worker);
+          const origRemove = worker.removeEventListener.bind(worker);
+          const listenerMap = new WeakMap<
+            EventListenerOrEventListenerObject,
+            EventListener
+          >();
+
+          const makeWrappedListener = (
+            listener: EventListenerOrEventListenerObject,
+          ): EventListener => {
+            const existing = listenerMap.get(listener);
+            if (existing) return existing;
+            const wrapped: EventListener = (ev: Event) => {
+              const me = ev as MessageEvent;
+              let forwardEv: Event = ev;
+              try {
+                const patched = inspectWorkerPlaylistMessage(me.data);
+                if (patched !== me.data) {
+                  forwardEv = new MessageEvent("message", {
+                    data: patched,
+                    origin: me.origin,
+                    lastEventId: me.lastEventId,
+                    source: me.source,
+                    ports: [...me.ports],
+                  });
+                }
+              } catch {
+                // Ignore.
+              }
+              if (typeof listener === "function") {
+                listener.call(worker, forwardEv);
+              } else if (typeof listener.handleEvent === "function") {
+                listener.handleEvent(forwardEv);
+              }
+            };
+            listenerMap.set(listener, wrapped);
+            return wrapped;
+          };
+
           Object.defineProperty(worker, "addEventListener", {
             configurable: true,
             enumerable: true,
@@ -1960,32 +2529,47 @@
             ) => {
               if (!listener) return;
               if (type === "message") {
-                const wrappedListener = (ev: Event) => {
-                  const me = ev as MessageEvent;
-                  let forwardEv: Event = ev;
-                  try {
-                    const patched = inspectWorkerPlaylistMessage(me.data);
-                    if (patched !== me.data) {
-                      forwardEv = new MessageEvent("message", {
-                        data: patched,
-                        origin: me.origin,
-                        lastEventId: me.lastEventId,
-                        source: me.source,
-                        ports: [...me.ports],
-                      });
-                    }
-                  } catch {
-                    // Ignore.
-                  }
-                  if (typeof listener === "function") {
-                    listener.call(worker, forwardEv);
-                  } else if (typeof listener.handleEvent === "function") {
-                    listener.handleEvent(forwardEv);
-                  }
-                };
-                return origAdd(type, wrappedListener, opts);
+                return origAdd(type, makeWrappedListener(listener), opts);
               }
               return origAdd(type, listener, opts);
+            },
+          });
+
+          Object.defineProperty(worker, "removeEventListener", {
+            configurable: true,
+            enumerable: true,
+            writable: true,
+            value: (
+              type: string,
+              listener: EventListenerOrEventListenerObject | null,
+              opts?: boolean | EventListenerOptions,
+            ) => {
+              if (!listener) return;
+              if (type === "message") {
+                return origRemove(type, listenerMap.get(listener) ?? listener, opts);
+              }
+              return origRemove(type, listener, opts);
+            },
+          });
+
+          let onMessageHandler: ((this: Worker, ev: MessageEvent) => unknown) | null = null;
+          let wrappedOnMessage: EventListener | null = null;
+          Object.defineProperty(worker, "onmessage", {
+            configurable: true,
+            enumerable: true,
+            get: () => onMessageHandler,
+            set: (fn: ((this: Worker, ev: MessageEvent) => unknown) | null) => {
+              if (wrappedOnMessage) {
+                origRemove("message", wrappedOnMessage);
+                wrappedOnMessage = null;
+              }
+              onMessageHandler = typeof fn === "function" ? fn : null;
+              if (onMessageHandler) {
+                wrappedOnMessage = makeWrappedListener(
+                  onMessageHandler as unknown as EventListener,
+                );
+                origAdd("message", wrappedOnMessage);
+              }
             },
           });
         } catch {
@@ -2130,8 +2714,14 @@
         if (matchesDomainList(destHost, POPUNDER_AD_DOMAINS)) {
           return null;
         }
-        const sameHost = destHost === HOST;
-        if (!sameHost && (!active || hasPopunderFeatures(features))) {
+        const sameSite =
+          destHost === HOST ||
+          destHost.endsWith("." + HOST) ||
+          HOST.endsWith("." + destHost) ||
+          (HOST.split(".").length >= 2 &&
+            destHost.split(".").slice(-2).join(".") ===
+              HOST.split(".").slice(-2).join("."));
+        if (!sameSite && (!active || hasPopunderFeatures(features))) {
           return null;
         }
       } catch {
@@ -2193,33 +2783,42 @@
         return;
       }
 
-      // Only fast-forward/seek finite non-MediaStream ad videos so live/test streams stay intact.
+      // Only fast-forward/seek short loaded ad videos so SSAI main videos and ABR stay intact.
       if (
         !video.srcObject &&
         Number.isFinite(video.duration) &&
         video.duration > 0 &&
-        video.duration < 3600
+        video.duration <= 240
       ) {
         let saved = savedVideoStates.get(video);
         if (!saved) {
           saved = {
             muted: video.muted,
-            playbackRate: video.playbackRate || 1,
+            playbackRate:
+              video.playbackRate > 0 && video.playbackRate <= 4
+                ? video.playbackRate
+                : 1,
             seekedKey: "",
           };
           savedVideoStates.set(video, saved);
         }
         try {
           if (!video.muted) video.muted = true;
-          if (video.playbackRate !== 16) video.playbackRate = 16;
+          if (video.playbackRate !== 4) video.playbackRate = 4;
           const key = `${video.currentSrc}|${video.duration.toFixed(2)}`;
           if (
             saved.seekedKey !== key &&
+            video.readyState >= 2 &&
             video.duration > 0.5 &&
-            video.currentTime < video.duration - 0.25
+            video.seekable.length > 0 &&
+            video.currentTime < video.duration - 0.3
           ) {
-            saved.seekedKey = key;
-            video.currentTime = video.duration - 0.1;
+            const seekEnd = video.seekable.end(video.seekable.length - 1);
+            const target = Math.min(video.duration - 0.1, seekEnd);
+            if (target > video.currentTime + 0.15) {
+              saved.seekedKey = key;
+              video.currentTime = target;
+            }
           }
         } catch {
           // Ignore playbackRate/seek restrictions.
@@ -2255,18 +2854,22 @@
       }
     }
 
-    document.addEventListener(
-      "timeupdate",
-      (ev: Event) => {
-        if (document.hidden || !(ev.target instanceof HTMLVideoElement)) return;
-        const player = ev.target.closest("#movie_player");
-        if (!player) return;
-        watchPlayer(player);
-        handleYouTubePlayer(player);
-        dismissYouTubeEnforcement();
-      },
-      true,
-    );
+    const onYouTubeVideoEvent = (ev: Event) => {
+      if (!(ev.target instanceof HTMLVideoElement)) return;
+      const player = ev.target.closest("#movie_player");
+      if (!player) return;
+      watchPlayer(player);
+      handleYouTubePlayer(player);
+      if (!document.hidden) dismissYouTubeEnforcement();
+    };
+    document.addEventListener("timeupdate", onYouTubeVideoEvent, true);
+    document.addEventListener("loadeddata", onYouTubeVideoEvent, true);
+    document.addEventListener("playing", onYouTubeVideoEvent, true);
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) return;
+      const player = document.querySelector("#movie_player");
+      if (player) handleYouTubePlayer(player);
+    });
 
     let enfRaf = 0;
     const scheduleEnforcementCheck = () => {
@@ -2321,16 +2924,37 @@
     }
     const ottSavedState = new WeakMap<HTMLVideoElement, OttSavedState>();
     const ottAdOverlaySelector = isNetflix
-      ? '[data-uia="ads-info-container"],[data-uia="ad-countdown"],[data-uia="ads-timer"],[data-uia="ads-label"],.watch-video--ads,[class*="adsInfo" i]'
+      ? '[data-uia="ads-info-container"],[data-uia="ad-countdown"],[data-uia="ads-timer"],[data-uia="ads-label"],.watch-video--ads'
       : isHotstar
-        ? '[data-testid="ad-media"],[data-testid="ad-overlay"],[data-testid*="ad-countdown" i],[data-testid*="ad-badge" i],[data-testid*="ad-cta" i],[class*="shifu-ad" i],.shifu-ad-container,.ad-countdown,[aria-label*="Advertisement" i]'
+        ? '[data-testid="ad-media"],[data-testid="ad-overlay"],[data-testid*="ad-countdown" i],[data-testid*="ad-badge" i],[class*="shifu-ad" i],.shifu-ad-container,.ad-countdown,[aria-label*="Advertisement" i]'
         : isPrimeVideo
           ? '.atvwebplayersdk-ad-timer-remaining-time,.atvwebplayersdk-ad-countdown-timer,[data-testid="ad-countdown"]'
           : isJioCinema
-            ? ".jio-ad-overlay,.ad-container,[data-testid*=\"ad-countdown\" i]"
+            ? '.jio-ad-overlay,[data-testid*="ad-countdown" i]'
             : isPeacock
               ? '[data-testid="ad-countdown"]'
               : '[data-testid="ad-countdown"],.ad-countdown,[data-testid="ad-overlay"]';
+
+    function isVisibleAdOverlay(el: Element): boolean {
+      if (!(el instanceof HTMLElement)) return false;
+      if (
+        typeof el.checkVisibility === "function" &&
+        !el.checkVisibility({ opacityProperty: true, visibilityProperty: true })
+      ) {
+        return false;
+      }
+      const box = el.getBoundingClientRect();
+      return box.width >= 2 && box.height >= 2;
+    }
+
+    function hasVisibleAdOverlay(): boolean {
+      const nodes = document.querySelectorAll(ottAdOverlaySelector);
+      for (let i = 0; i < nodes.length; i++) {
+        const node = nodes[i];
+        if (node && isVisibleAdOverlay(node)) return true;
+      }
+      return false;
+    }
 
     function restoreOttVideo(video: HTMLVideoElement): void {
       const saved = ottSavedState.get(video);
@@ -2338,39 +2962,51 @@
       ottSavedState.delete(video);
       try {
         video.muted = saved.muted;
-        if (video.playbackRate > 4) {
-          video.playbackRate = saved.playbackRate;
-        }
+        video.playbackRate = saved.playbackRate;
       } catch {
         // Ignore read-only playback state.
       }
     }
 
     function accelerateOttVideo(video: HTMLVideoElement, standaloneAd: boolean): void {
+      const isFiniteShortAd =
+        !video.srcObject &&
+        Number.isFinite(video.duration) &&
+        video.duration > 0.25 &&
+        video.duration <= 300;
+      if (!standaloneAd && !isFiniteShortAd) return;
+
       if (!ottSavedState.has(video)) {
         ottSavedState.set(video, {
           muted: video.muted,
-          playbackRate: video.playbackRate || 1,
+          playbackRate:
+            video.playbackRate > 0 && video.playbackRate <= 4
+              ? video.playbackRate
+              : 1,
         });
       }
       try {
         if (!video.muted) video.muted = true;
         if (
           standaloneAd &&
-          !video.srcObject &&
-          Number.isFinite(video.duration) &&
-          video.duration > 0.25 &&
-          video.duration < 300 &&
-          video.currentTime < video.duration - 0.2
+          isFiniteShortAd &&
+          video.readyState >= 2 &&
+          video.seekable.length > 0 &&
+          video.currentTime < video.duration - 0.3
         ) {
-          video.currentTime = video.duration - 0.05;
+          const seekEnd = video.seekable.end(video.seekable.length - 1);
+          const target = Math.min(video.duration - 0.1, seekEnd);
+          if (target > video.currentTime + 0.15) {
+            video.currentTime = target;
+          }
         }
-        if (!isAppleTv && !video.srcObject) {
+        if (!isAppleTv && !video.srcObject && isFiniteShortAd) {
+          const targetRate = standaloneAd ? 8 : 4;
           try {
-            if (video.playbackRate < 8) video.playbackRate = 16;
+            if (video.playbackRate < targetRate) video.playbackRate = targetRate;
           } catch {
             try {
-              if (video.playbackRate < 4) video.playbackRate = 8;
+              if (video.playbackRate < 4) video.playbackRate = 4;
             } catch {
               // Ignore clamped playbackRate.
             }
@@ -2382,11 +3018,11 @@
     }
 
     function sweepOttVideo(video: HTMLVideoElement): void {
-      if (document.hidden) return;
       const standaloneAd =
         Boolean(video.closest(ottAdOverlaySelector)) ||
         isAdCreativeSegmentUrl(video.currentSrc || video.src || "");
-      const adUiActive = standaloneAd || Boolean(document.querySelector(ottAdOverlaySelector));
+      if (!standaloneAd && document.hidden) return;
+      const adUiActive = standaloneAd || hasVisibleAdOverlay();
       if (adUiActive) {
         accelerateOttVideo(video, standaloneAd);
       } else if (ottSavedState.has(video)) {
@@ -2394,29 +3030,28 @@
       }
     }
 
-    document.addEventListener(
-      "timeupdate",
-      (ev: Event) => {
-        if (!(ev.target instanceof HTMLVideoElement)) return;
-        sweepOttVideo(ev.target);
-      },
-      true,
-    );
+    const onOttVideoEvent = (ev: Event) => {
+      if (!(ev.target instanceof HTMLVideoElement)) return;
+      sweepOttVideo(ev.target);
+    };
+    document.addEventListener("timeupdate", onOttVideoEvent, true);
+    document.addEventListener("loadeddata", onOttVideoEvent, true);
+    document.addEventListener("playing", onOttVideoEvent, true);
 
-    // Lightweight rAF-debounced observer restores rate/mute immediately when ad UI clears.
-    let ottRaf = 0;
+    // Throttled observer restores rate/mute immediately when ad UI clears without rAF thrashing.
+    let ottTimer: ReturnType<typeof setTimeout> | undefined;
     const attachOttObserver = () => {
       if (!document.body) return;
       const mo = new MutationObserver(() => {
-        if (document.hidden || ottRaf) return;
-        ottRaf = requestAnimationFrame(() => {
-          ottRaf = 0;
+        if (document.hidden || ottTimer !== undefined) return;
+        ottTimer = setTimeout(() => {
+          ottTimer = undefined;
           const videos = document.querySelectorAll("video");
           for (let i = 0; i < videos.length; i++) {
             const v = videos[i];
             if (v instanceof HTMLVideoElement) sweepOttVideo(v);
           }
-        });
+        }, 200);
       });
       mo.observe(document.body, { childList: true, subtree: true });
     };
@@ -2425,5 +3060,13 @@
     } else {
       attachOttObserver();
     }
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) return;
+      const videos = document.querySelectorAll("video");
+      for (let i = 0; i < videos.length; i++) {
+        const v = videos[i];
+        if (v instanceof HTMLVideoElement) sweepOttVideo(v);
+      }
+    });
   }
 })();

@@ -54,10 +54,12 @@
   let observing = false;
   let skipEnabled = false;
   let skipObserver: MutationObserver | undefined;
+  let skipTimer: ReturnType<typeof setTimeout> | undefined;
+  let skipDomListener: (() => void) | undefined;
   let offeredButton: HTMLElement | undefined;
 
   const youtubeSkipSelectors =
-    "button.ytp-skip-ad-button,button.ytp-ad-skip-button-modern,button.ytp-ad-skip-button";
+    "button.ytp-skip-ad-button,button.ytp-ad-skip-button-modern,button.ytp-ad-skip-button,.ytp-ad-skip-button-container button";
   const ottSkipSelectors = [
     youtubeSkipSelectors,
     ".atvwebplayersdk-skipad-button",
@@ -107,6 +109,23 @@
     available.click();
   }
 
+  function sweepSkipButtons(): void {
+    if (document.hidden || !skipEnabled) return;
+    const player = document.querySelector("#movie_player");
+    if (player) {
+      if (
+        !player.classList.contains("ad-showing") &&
+        !player.classList.contains("ad-interrupting")
+      ) {
+        offeredButton = undefined;
+        return;
+      }
+      tryClickSkip(player, youtubeSkipSelectors);
+    } else if (document.querySelector("video")) {
+      tryClickSkip(document, ottSkipSelectors);
+    }
+  }
+
   function onVideoProgress(event: Event) {
     if (
       !event.isTrusted ||
@@ -115,11 +134,27 @@
     )
       return;
     const player = event.target.closest("#movie_player");
-    if (player && !player.classList.contains("ad-showing")) {
+    if (
+      player &&
+      !player.classList.contains("ad-showing") &&
+      !player.classList.contains("ad-interrupting")
+    ) {
       offeredButton = undefined;
       return;
     }
     tryClickSkip(player ?? document, player ? youtubeSkipSelectors : ottSkipSelectors);
+  }
+
+  function attachSkipObserver() {
+    if (!skipEnabled || skipObserver || !document.body) return;
+    skipObserver = new MutationObserver(() => {
+      if (document.hidden || !skipEnabled || skipTimer !== undefined) return;
+      skipTimer = setTimeout(() => {
+        skipTimer = undefined;
+        sweepSkipButtons();
+      }, 150);
+    });
+    skipObserver.observe(document.body, { childList: true, subtree: true });
   }
 
   function enableSkip(enabled: boolean) {
@@ -128,23 +163,24 @@
     if (enabled) {
       document.addEventListener("timeupdate", onVideoProgress, true);
       if (document.body) {
-        skipObserver = new MutationObserver(() => {
-          if (document.hidden || !skipEnabled) return;
-          const player = document.querySelector("#movie_player");
-          if (player) {
-            if (!player.classList.contains("ad-showing")) {
-              offeredButton = undefined;
-              return;
-            }
-            tryClickSkip(player, youtubeSkipSelectors);
-          } else {
-            tryClickSkip(document, ottSkipSelectors);
-          }
+        attachSkipObserver();
+      } else {
+        skipDomListener = () => {
+          skipDomListener = undefined;
+          attachSkipObserver();
+        };
+        document.addEventListener("DOMContentLoaded", skipDomListener, {
+          once: true,
         });
-        skipObserver.observe(document.body, { childList: true, subtree: true });
       }
     } else {
       document.removeEventListener("timeupdate", onVideoProgress, true);
+      if (skipDomListener) {
+        document.removeEventListener("DOMContentLoaded", skipDomListener);
+        skipDomListener = undefined;
+      }
+      clearTimeout(skipTimer);
+      skipTimer = undefined;
       skipObserver?.disconnect();
       skipObserver = undefined;
       offeredButton = undefined;
@@ -186,19 +222,48 @@
       sheet = undefined;
       return;
     }
-    sheet = new CSSStyleSheet();
-    sheet.replaceSync(enabled.join(",\n") + "{display:none!important}");
+    const nextSheet = new CSSStyleSheet();
+    const valid = enabled.filter((s) => {
+      try {
+        return typeof CSS !== "undefined" && typeof CSS.supports === "function"
+          ? CSS.supports(`selector(${s})`)
+          : true;
+      } catch {
+        return false;
+      }
+    });
+    if (valid.length) {
+      try {
+        nextSheet.replaceSync(valid.join(",\n") + "{display:none!important}");
+      } catch {
+        for (const s of valid) {
+          try {
+            nextSheet.insertRule(`${s}{display:none!important}`);
+          } catch {
+            // Skip invalid selector without poisoning remaining rules.
+          }
+        }
+      }
+    }
+    if (!nextSheet.cssRules.length) {
+      sheet = undefined;
+      return;
+    }
+    sheet = nextSheet;
     document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
   }
 
+  const adVideoContainerQuery =
+    'ytd-ad-slot-renderer,#masthead-ad,#player-ads,ins.adsbygoogle,[id^="div-gpt-ad"],[id^="google_ads_iframe_"]';
+
   function isActiveVideo(video: HTMLVideoElement): boolean {
+    if (!video.isConnected || video.closest(adVideoContainerQuery)) return false;
     return (
-      video.isConnected &&
-      (video.controls ||
-        !!video.closest("#movie_player") ||
-        video.readyState >= 1 ||
-        Boolean(video.currentSrc) ||
-        (!video.muted && video.currentTime > 0))
+      video.controls ||
+      !!video.closest("#movie_player") ||
+      video.readyState >= 1 ||
+      Boolean(video.currentSrc) ||
+      (!video.muted && video.currentTime > 0)
     );
   }
 
@@ -336,7 +401,13 @@
       if (!active || !reply.value.selectors.length) return;
       selectors = reply.value.selectors;
       applySheet();
-      if (document.querySelector("video")) schedule();
+      if (document.querySelector("video")) {
+        schedule();
+      } else if (document.readyState === "loading") {
+        document.addEventListener("DOMContentLoaded", () => {
+          if (id === generation) check();
+        }, { once: true });
+      }
     } catch {
       if (id === generation) {
         detach();

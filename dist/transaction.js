@@ -5,7 +5,12 @@ export async function commit(previous, next, apply, save) {
         await save(next);
     }
     catch (error) {
-        await apply(previous);
+        try {
+            await apply(previous);
+        }
+        catch {
+            // Keep original failure error visible when rollback also fails.
+        }
         throw error;
     }
 }

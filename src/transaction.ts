@@ -9,7 +9,11 @@ export async function commit<T>(
     await apply(next);
     await save(next);
   } catch (error) {
-    await apply(previous);
+    try {
+      await apply(previous);
+    } catch {
+      // Keep original failure error visible when rollback also fails.
+    }
     throw error;
   }
 }

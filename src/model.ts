@@ -128,6 +128,9 @@ function isSafeCustomSelector(selector: string): boolean {
   if (
     /sponsorblock|efyt|ryd-bar|darkreader|lln-|teleparty|bitwarden|1password|chrome-extension:|edge-extension:/i.test(
       s,
+    ) ||
+    /\+js\(|:-abp-|:style\(|:upward\(|:remove(?:-attr|-class)?\(|:has-text\(|:matches-(?:css|attr|prop)|:xpath\(|:min-text-length\(|:watch-attr\(/i.test(
+      s,
     )
   )
     return false;
@@ -173,7 +176,9 @@ export function compileCosmetic(source: string): Record<string, string[]> {
           ": unsupported or unsafe custom cosmetic selector.",
       );
     }
-    const domains = domainPart ? domainPart.split(",").map((d) => d.trim()) : ["*"];
+    const domains = domainPart
+      ? domainPart.split(",").map((d) => d.trim().toLowerCase())
+      : ["*"];
     for (const d of domains) {
       if (d !== "*" && !host(d)) {
         throw Error(
@@ -204,14 +209,15 @@ export function compile(source: string): Rule[] {
           ": unsupported or invalid filter. See the syntax guide.",
       );
     };
-    const match = /^(@@)?\|\|([a-z0-9.-]+)\^(?:\$([^\s$]+))?$/.exec(line);
-    if (!match || !host(match[2]))
+    const match = /^(@@)?\|\|([a-z0-9.-]+)\^(?:\$([^\s$]+))?$/i.exec(line);
+    const domainHost = match?.[2]?.toLowerCase() ?? "";
+    if (!match || !host(domainHost))
       throw Error(
         "Line " +
           (index + 1) +
           ": expected ||host.example^ or domain##selector.",
       );
-    const condition: Rule["condition"] = { urlFilter: "||" + match[2] + "^" };
+    const condition: Rule["condition"] = { urlFilter: "||" + domainHost + "^" };
     const types: Resource[] = [];
     for (const option of match[3]?.split(",") ?? []) {
       if (Object.hasOwn(resourceNames, option))
@@ -224,7 +230,7 @@ export function compile(source: string): Rule[] {
       ) {
         for (const value of option.slice(7).split("|")) {
           const neg = value.startsWith("~"),
-            name = neg ? value.slice(1) : value;
+            name = (neg ? value.slice(1) : value).toLowerCase();
           if (!host(name)) fail();
           const key = neg ? "excludedInitiatorDomains" : "initiatorDomains";
           (condition[key] ??= []).push(name);

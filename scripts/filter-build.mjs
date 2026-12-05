@@ -244,6 +244,7 @@ function isVettedModifyHeaders(rule) {
 function isRe2BudgetSafe(pattern) {
   if (typeof pattern !== "string" || !pattern || /[^\x00-\x7F]/.test(pattern))
     return false;
+  if (pattern.length > 135) return false;
   try {
     new RegExp(pattern);
   } catch {
@@ -487,19 +488,29 @@ export function project(main, regex, group = "easylist") {
   if (!rules.length) throw Error("Empty projected ruleset.");
 
   if (group === "easylist") {
-    // Protect ABR manifests, segments, audio and captions at priority 80
-    // (compact RE2-budget-safe regex, excluding pure ad servers).
-    rules.push({
-      id: rules.length + 1,
-      priority: 80,
-      action: { type: "allow" },
-      condition: {
-        resourceTypes: ["xmlhttprequest", "media", "other"],
-        excludedRequestDomains: ABR_EXCLUDED_DOMAINS,
-        regexFilter:
-          "^[^?#]*\\.(m3u8|mpd|m4[sva]|cmf[va]?|m2?ts|fmp4|mp[34]|webm|aac|opus|flac|(?:web)?vtt|ttml|dfxp|srt|(?:ass|ssa)|ism(?:[va]|/Manifest))(\\?|$)",
-      },
-    });
+    // Protect ABR manifests, segments, audio and captions at priority 80.
+    // Split into compact patterns so every regex stays well under Chrome's 2 KiB RE2 limit.
+    const abrPatterns = [
+      "^[^?#]*\\.(m3u8|mpd|ism[va]?|ism/Manifest)(\\?|\\(|$)",
+      "^[^?#]*\\.(m4[svai]|cmf[va]?|m2?ts|fmp4|mp4|webm)(\\?|$)",
+      "^[^?#]*\\.(mp3|aac|opus|flac)(\\?|$)",
+      "^[^?#]*\\.(webvtt|vtt|ttml|dfxp|srt|ass|ssa)(\\?|$)",
+    ];
+    for (const regexFilter of abrPatterns) {
+      if (!isRe2BudgetSafe(regexFilter)) {
+        throw Error("ABR regex exceeds RE2 budget safety guard: " + regexFilter);
+      }
+      rules.push({
+        id: rules.length + 1,
+        priority: 80,
+        action: { type: "allow" },
+        condition: {
+          resourceTypes: ["xmlhttprequest", "media", "other"],
+          excludedRequestDomains: ABR_EXCLUDED_DOMAINS,
+          regexFilter,
+        },
+      });
+    }
   }
 
   const regexCount = rules.filter(

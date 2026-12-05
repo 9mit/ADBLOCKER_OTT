@@ -94,7 +94,8 @@ function isSafeCustomSelector(selector) {
         return false;
     if (/^(?:\*|html|body|video|head)$/i.test(s))
         return false;
-    if (/sponsorblock|efyt|ryd-bar|darkreader|lln-|teleparty|bitwarden|1password|chrome-extension:|edge-extension:/i.test(s))
+    if (/sponsorblock|efyt|ryd-bar|darkreader|lln-|teleparty|bitwarden|1password|chrome-extension:|edge-extension:/i.test(s) ||
+        /\+js\(|:-abp-|:style\(|:upward\(|:remove(?:-attr|-class)?\(|:has-text\(|:matches-(?:css|attr|prop)|:xpath\(|:min-text-length\(|:watch-attr\(/i.test(s))
         return false;
     let quote = "";
     let paren = 0;
@@ -145,7 +146,9 @@ export function compileCosmetic(source) {
                 (index + 1) +
                 ": unsupported or unsafe custom cosmetic selector.");
         }
-        const domains = domainPart ? domainPart.split(",").map((d) => d.trim()) : ["*"];
+        const domains = domainPart
+            ? domainPart.split(",").map((d) => d.trim().toLowerCase())
+            : ["*"];
         for (const d of domains) {
             if (d !== "*" && !host(d)) {
                 throw Error("Line " + (index + 1) + ": invalid domain in cosmetic rule.");
@@ -172,12 +175,13 @@ export function compile(source) {
                 (index + 1) +
                 ": unsupported or invalid filter. See the syntax guide.");
         };
-        const match = /^(@@)?\|\|([a-z0-9.-]+)\^(?:\$([^\s$]+))?$/.exec(line);
-        if (!match || !host(match[2]))
+        const match = /^(@@)?\|\|([a-z0-9.-]+)\^(?:\$([^\s$]+))?$/i.exec(line);
+        const domainHost = match?.[2]?.toLowerCase() ?? "";
+        if (!match || !host(domainHost))
             throw Error("Line " +
                 (index + 1) +
                 ": expected ||host.example^ or domain##selector.");
-        const condition = { urlFilter: "||" + match[2] + "^" };
+        const condition = { urlFilter: "||" + domainHost + "^" };
         const types = [];
         for (const option of match[3]?.split(",") ?? []) {
             if (Object.hasOwn(resourceNames, option))
@@ -188,7 +192,7 @@ export function compile(source) {
                 !condition.initiatorDomains &&
                 !condition.excludedInitiatorDomains) {
                 for (const value of option.slice(7).split("|")) {
-                    const neg = value.startsWith("~"), name = neg ? value.slice(1) : value;
+                    const neg = value.startsWith("~"), name = (neg ? value.slice(1) : value).toLowerCase();
                     if (!host(name))
                         fail();
                     const key = neg ? "excludedInitiatorDomains" : "initiatorDomains";

@@ -255,7 +255,7 @@ async function change(input: unknown) {
   const upgraded =
     (!prev.ads && next.ads) ||
     prev.mode !== next.mode ||
-    next.exceptions.length < prev.exceptions.length;
+    prev.exceptions.some((h) => !next.exceptions.includes(h));
   if (upgraded) await backfillTabs();
   await refresh();
 }
@@ -289,15 +289,18 @@ function serial<T>(fn: (freshInit: boolean) => Promise<T>): Promise<T> {
   const task = queue.then(async () => {
     let freshInit = false;
     if (!initialized) {
-      await initialize();
-      initialized = true;
-      freshInit = true;
+      try {
+        await initialize();
+        initialized = true;
+        freshInit = true;
+      } catch (e) {
+        initialized = false;
+        throw e;
+      }
     }
     return fn(freshInit);
   });
-  queue = task.catch(() => {
-    initialized = false;
-  });
+  queue = task.catch(() => {});
   return task;
 }
 
@@ -328,7 +331,7 @@ async function handle(msg: unknown, sender: chrome.runtime.MessageSender) {
     throw Error("Invalid sender or message.");
   if (msg.type === "frame") {
     const top = hostname(sender.tab?.url),
-      frame = hostname(sender.url);
+      frame = hostname(sender.url) || hostname(sender.origin);
     if (
       !top ||
       !frame ||
@@ -386,7 +389,7 @@ async function handle(msg: unknown, sender: chrome.runtime.MessageSender) {
     if (msg.action === "except") {
       if (!mode.exception) s.exceptions.push(site);
     } else if (msg.action === "include") {
-      s.exceptions = s.exceptions.filter((k) => k !== mode.exception && k !== site);
+      s.exceptions = s.exceptions.filter((k) => !includesSite([k], site));
     } else {
       throw Error("Unknown site action.");
     }

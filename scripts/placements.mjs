@@ -14,7 +14,7 @@ const EXTENSION_UI_RE =
   /sponsorblock|sponsorSkipNotice|#previewbar|\.ytp-sb-|efyt|enhancer-for-youtube|ryd-bar|ytd-sentiment-bar-renderer|darkreader|lln-|lr-subtitle|teleparty|tp-chat|bitwarden|bwautofill|1password|onepassword|chrome-extension:|edge-extension:|moz-extension:/i;
 
 const PLAYER_CONTROL_RE =
-  /(?:^|[\s>+~,(])(?:video(?:\[[^\]]*\])*|#movie_player|\.html5-video-player|\.video-js|\.video|\.video-player(?:-(?:wrapper|container|placeholder))?|\.video-wrap|\.video-container|#video|\.controls-right|\.ytp-chrome-bottom|\.ytp-settings-menu|\.ytp-panel|\.ytp-menuitem|\.vjs-control-bar|\[data-a-target=["']?player-settings-button["']?\]|\.captions|\.subtitles)(?:$|[\s>+~),])/i;
+  /(?:^|[\s>+~,(])(?:video(?:\[[^\]]*\])*|#movie_player|\.html5-video-player|\.video-js|\.video|\.video-player(?:-(?:wrapper|container|placeholder))?|\.video-wrap|\.video-container|#video|\.controls-right|\.ytp-chrome-bottom|\.ytp-settings-menu|\.ytp-panel|\.ytp-menuitem|\.ytp-skip-ad-button|\.ytp-ad-skip-button(?:-modern|-container)?|\.ytp-ad-module|\.ytp-ad-player-overlay(?:-layout)?|\.vjs-control-bar|\[data-a-target=["']?player-settings-button["']?\]|\.captions|\.subtitles)(?:$|[\s>+~),])/i;
 
 export function isValidCssSelector(selector) {
   if (typeof selector !== "string") return false;

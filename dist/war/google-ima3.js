@@ -62,16 +62,23 @@
     getAutoPlayAdBreaks() { return this._autoPlayAdBreaks; }
     setCookiesEnabled(b) { this._cookiesEnabled = Boolean(b); }
     setDisableCustomPlaybackForIOS10Plus(b) { this._disableCustomPlayback = Boolean(b); }
+    getDisableCustomPlaybackForIOS10Plus() { return this._disableCustomPlayback; }
     setDisableFlashAds() {}
     setFeatureFlags(f) { this._featureFlags = f || {}; }
     getFeatureFlags() { return this._featureFlags; }
     setNumRedirects(n) { this._numRedirects = Number(n) || 4; }
+    getNumRedirects() { return this._numRedirects; }
     setPageCorrelator() {}
     setPlayerType(t) { this._playerType = String(t || ""); }
+    getPlayerType() { return this._playerType; }
     setPlayerVersion(v) { this._playerVersion = String(v || ""); }
+    getPlayerVersion() { return this._playerVersion; }
     setPpid(p) { this._ppid = String(p || ""); }
     getPpid() { return this._ppid; }
     setSessionId(s) { this._sessionId = String(s || ""); }
+    getSessionId() { return this._sessionId; }
+    setCompanionBackfill() {}
+    getCompanionBackfill() { return ImaSdkSettings.CompanionBackfillMode.ALWAYS; }
   }
   ImaSdkSettings.CompanionBackfillMode = {
     ALWAYS: "always",
@@ -286,6 +293,7 @@
     updateAdsRenderingSettings() {}
     getRemainingTime() { return 0; }
     getCuePoints() { return []; }
+    getCurrentAd() { return this._ad; }
     getAdSkippableState() { return false; }
     isCustomClickTrackingUsed() { return false; }
     isCustomPlaybackUsed() { return false; }

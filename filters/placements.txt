@@ -39,18 +39,18 @@ youtube.com##ytd-item-section-renderer > .ytd-item-section-renderer > ytd-ad-slo
 youtube.com##.ytd-section-list-renderer > .ytd-item-section-renderer > ytd-search-pyv-renderer.ytd-item-section-renderer
 youtube.com##.grid.ytd-browse > #primary > .style-scope > .ytd-rich-grid-renderer > .ytd-rich-grid-renderer > .ytd-ad-slot-renderer
 youtube.com##.ytd-rich-item-renderer.style-scope > .ytd-rich-item-renderer > .ytd-ad-slot-renderer.style-scope
-youtube.com##.ytp-ad-module
 youtube.com##.ytp-ad-overlay-container
 youtube.com##.ytp-ad-text-overlay
 youtube.com##.ytp-ad-image-overlay
-youtube.com##.ytp-ad-player-overlay
-youtube.com##.ytp-ad-player-overlay-layout
+youtube.com##.ytp-ad-player-overlay-instream-info
+youtube.com##.ytp-ad-visit-advertiser-button
 youtube.com##ytd-enforcement-message-view-model
 youtube.com##tp-yt-paper-dialog:has(ytd-enforcement-message-view-model)
 music.youtube.com##ytmusic-mealbar-promo-renderer
 music.youtube.com##ytmusic-statement-banner-renderer
-music.youtube.com##.ytp-ad-module
 music.youtube.com##.ytp-ad-overlay-container
+music.youtube.com##.ytp-ad-player-overlay-instream-info
+music.youtube.com##.ytp-ad-visit-advertiser-button
 
 ! Twitch
 twitch.tv##.stream-display-ad__container
@@ -94,7 +94,7 @@ disneyplus.com##.ad-countdown
 
 ! JioCinema, SonyLIV, Zee5, MX Player
 jiocinema.com##.jio-ad-overlay
-jiocinema.com##.ad-container
+jiocinema.com##[data-testid*="ad-overlay" i]
 sonyliv.com##.ad-overlay-container
 sonyliv.com##.ad-countdown
 zee5.com##.ad-overlay

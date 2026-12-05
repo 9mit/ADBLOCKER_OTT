@@ -13,7 +13,7 @@
     "easyprivacy-regex.json": "58f915430b560588e2f3a2f544e09294d9e15c38456547038ac74bea05a721fb"
   },
   "counts": {
-    "easylist": 3779,
+    "easylist": 3782,
     "easyprivacy": 9245,
     "ott-video": 88
   },
@@ -27,7 +27,7 @@
       "headersSkipped": 0,
       "duplicates": 0,
       "xhrBlocks": 70,
-      "regexCount": 10
+      "regexCount": 13
     },
     "easyprivacy": {
       "regexIncluded": 6,
@@ -42,13 +42,13 @@
     },
     "ott-video": {
       "total": 88,
-      "block": 56,
-      "allow": 17,
-      "redirect": 15,
-      "regexCount": 5,
+      "block": 55,
+      "allow": 20,
+      "redirect": 13,
+      "regexCount": 4,
       "duplicates": 0
     }
   },
-  "placementSites": 7646,
-  "placementAssignments": 16200
+  "placementSites": 7707,
+  "placementAssignments": 16354
 }

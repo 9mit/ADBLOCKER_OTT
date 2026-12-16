@@ -1,7 +1,7 @@
 (() => {
   "use strict";
   const g = (window.google = window.google || {});
-  if (g.ima && g.ima.__stillframeStub) return;
+  if (g.ima && typeof g.ima.AdsLoader === "function") return;
 
   const noop = () => {};
   const VERSION = "3.600.0";
@@ -503,7 +503,6 @@
   }
 
   g.ima = {
-    __stillframeStub: true,
     VERSION,
     settings: sharedSettings,
     ImaSdkSettings,

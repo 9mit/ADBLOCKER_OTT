@@ -39,7 +39,6 @@ const WAR_FILES = new Set([
   "noop.js",
   "noop.txt",
   "noop.json",
-  "empty.css",
   "1x1.gif",
   "vast-empty.xml",
   "noop-1s.mp4",
@@ -47,6 +46,11 @@ const WAR_FILES = new Set([
   "chartbeat.js",
   "fingerprint2.js",
   "google-ima3.js",
+  "ad_status.js",
+  "adsbygoogle.js",
+  "gpt.js",
+  "apstag.js",
+  "google-pal.js",
 ]);
 
 const adHosts = new Set([
@@ -126,7 +130,6 @@ const ABR_EXCLUDED_DOMAINS = [
   "mercury.jiocinema.com",
   "ads-v-darwin.hulustream.com",
   "ads-e-darwin.hulustream.com",
-  "bifrost-api.hotstar.com",
   "ads-api.zee5.com",
   "ads.mxplayer.in",
 ];

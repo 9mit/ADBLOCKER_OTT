@@ -149,6 +149,8 @@ async function registration() {
         world: "ISOLATED",
         excludeMatches,
     };
+    let newlyRegisteredMain = false;
+    let newlyRegisteredIsolated = false;
     try {
         const toUpdate = [];
         const toRegister = [];
@@ -156,8 +158,10 @@ async function registration() {
         if (wantMain) {
             if (registeredIds.has("adblocker-main"))
                 toUpdate.push(mainScript);
-            else
+            else {
                 toRegister.push(mainScript);
+                newlyRegisteredMain = true;
+            }
         }
         else if (registeredIds.has("adblocker-main")) {
             toUnregister.push("adblocker-main");
@@ -165,8 +169,10 @@ async function registration() {
         if (wantIsolated) {
             if (registeredIds.has("adblocker-isolated"))
                 toUpdate.push(isolatedScript);
-            else
+            else {
                 toRegister.push(isolatedScript);
+                newlyRegisteredIsolated = true;
+            }
         }
         else if (registeredIds.has("adblocker-isolated")) {
             toUnregister.push("adblocker-isolated");
@@ -180,38 +186,109 @@ async function registration() {
     }
     catch (e) {
         if (!(await contentAccess()))
-            return;
+            return { newlyRegisteredMain: false, newlyRegisteredIsolated: false };
         throw e;
     }
+    return { newlyRegisteredMain, newlyRegisteredIsolated };
 }
-async function backfillTabs() {
-    if (!current.ads || current.mode === "basic" || !(await contentAccess()))
+async function applyFrameCss(tabId, frameId, prevCss, selectors) {
+    const bulk = selectors.length
+        ? selectors.join(",\n") + "{display:none!important}"
+        : "";
+    if (prevCss.length === (bulk ? 1 : 0) &&
+        (!bulk || prevCss[0] === bulk)) {
+        return prevCss;
+    }
+    const target = { tabId, frameIds: [frameId] };
+    if (prevCss.length) {
+        await Promise.all(prevCss
+            .filter(Boolean)
+            .map((css) => chrome.scripting
+            .removeCSS({ target, css, origin: "USER" })
+            .catch(() => { })));
+    }
+    if (!bulk)
+        return [];
+    try {
+        await chrome.scripting.insertCSS({ target, css: bulk, origin: "USER" });
+        return [bulk];
+    }
+    catch {
+        const settled = await Promise.allSettled(selectors.map(async (s) => {
+            const rule = `${s}{display:none!important}`;
+            await chrome.scripting.insertCSS({ target, css: rule, origin: "USER" });
+            return rule;
+        }));
+        return settled
+            .filter((r) => r.status === "fulfilled")
+            .map((r) => r.value);
+    }
+}
+async function backfillTabs(opts) {
+    if ((!opts.main && !opts.isolated) ||
+        !current.ads ||
+        current.mode === "basic" ||
+        !(await contentAccess())) {
         return;
+    }
+    const wantMain = opts.main && current.mode === "complete";
     const tabs = await chrome.tabs.query({ url: origins, discarded: false });
-    for (const tab of tabs) {
+    await Promise.allSettled(tabs.map(async (tab) => {
         if (tab.id === undefined || !tab.url)
-            continue;
+            return;
         const name = hostname(tab.url);
         if (!name || state(current, name).exception)
-            continue;
-        if (current.mode === "complete") {
-            void chrome.scripting
-                .executeScript({
-                target: { tabId: tab.id, allFrames: true },
-                files: ["main-world.js"],
-                world: "MAIN",
+            return;
+        if (opts.onlyHosts?.length && !includesSite(opts.onlyHosts, name))
+            return;
+        const tabId = tab.id;
+        try {
+            const checks = await chrome.scripting.executeScript({
+                target: { tabId, allFrames: true },
+                func: (checkMain, checkIsolated) => {
+                    const iso = globalThis;
+                    const needMain = checkMain && iso.adblockerMainDocument !== document;
+                    if (needMain)
+                        iso.adblockerMainDocument = document;
+                    const needIsolated = checkIsolated && iso.adblockerDocument !== document;
+                    return { needMain, needIsolated };
+                },
+                args: [wantMain, opts.isolated],
                 injectImmediately: true,
-            })
-                .catch(() => { });
+            });
+            const mainFrameIds = checks
+                .filter((r) => r.result?.needMain && typeof r.frameId === "number")
+                .map((r) => r.frameId);
+            const isolatedFrameIds = checks
+                .filter((r) => r.result?.needIsolated && typeof r.frameId === "number")
+                .map((r) => r.frameId);
+            const tasks = [];
+            if (mainFrameIds.length) {
+                tasks.push(chrome.scripting
+                    .executeScript({
+                    target: { tabId, frameIds: mainFrameIds },
+                    files: ["main-world.js"],
+                    world: "MAIN",
+                    injectImmediately: true,
+                })
+                    .catch(() => { }));
+            }
+            if (isolatedFrameIds.length) {
+                tasks.push(chrome.scripting
+                    .executeScript({
+                    target: { tabId, frameIds: isolatedFrameIds },
+                    files: ["content.js"],
+                    injectImmediately: true,
+                })
+                    .catch(() => { }));
+            }
+            if (tasks.length)
+                await Promise.all(tasks);
         }
-        void chrome.scripting
-            .executeScript({
-            target: { tabId: tab.id, allFrames: true },
-            files: ["content.js"],
-            injectImmediately: true,
-        })
-            .catch(() => { });
-    }
+        catch {
+            // Ignore restricted/closed tab.
+        }
+    }));
 }
 async function refresh() {
     for (const tab of await chrome.tabs.query({}))
@@ -224,15 +301,41 @@ async function change(input) {
     await commit(current, next, enforce, (s) => chrome.storage.local.set({ settings: s }));
     current = next;
     customCosmetic = compileCosmetic(current.rules);
-    await registration();
-    const upgraded = (!prev.ads && next.ads) ||
-        prev.mode !== next.mode ||
-        prev.exceptions.some((h) => !next.exceptions.includes(h));
-    if (upgraded)
-        await backfillTabs();
+    const reg = await registration();
+    const removedExceptions = prev.exceptions.filter((h) => !next.exceptions.includes(h));
+    const turnedOn = !prev.ads && next.ads;
+    const upgradedToIsolated = prev.mode === "basic" && next.mode !== "basic";
+    const upgradedToMain = prev.mode !== "complete" && next.mode === "complete";
+    const needMain = next.ads &&
+        next.mode === "complete" &&
+        (reg.newlyRegisteredMain ||
+            turnedOn ||
+            upgradedToMain ||
+            removedExceptions.length > 0);
+    const needIsolated = next.ads &&
+        next.mode !== "basic" &&
+        (reg.newlyRegisteredIsolated ||
+            turnedOn ||
+            upgradedToIsolated ||
+            removedExceptions.length > 0);
+    if (needMain || needIsolated) {
+        const scopeHosts = !turnedOn &&
+            !upgradedToMain &&
+            !upgradedToIsolated &&
+            !reg.newlyRegisteredMain &&
+            !reg.newlyRegisteredIsolated &&
+            removedExceptions.length > 0
+            ? removedExceptions
+            : undefined;
+        await backfillTabs({
+            main: needMain,
+            isolated: needIsolated,
+            onlyHosts: scopeHosts,
+        });
+    }
     await refresh();
 }
-async function initialize() {
+async function initialize(autoBackfill = true) {
     await chrome.storage.local.setAccessLevel({
         accessLevel: "TRUSTED_CONTEXTS",
     });
@@ -251,26 +354,41 @@ async function initialize() {
     await enforce(current);
     if (JSON.stringify(saved) !== JSON.stringify(current))
         await chrome.storage.local.set({ settings: current });
-    await registration();
-    await backfillTabs();
+    const reg = await registration();
+    if (autoBackfill && (reg.newlyRegisteredMain || reg.newlyRegisteredIsolated)) {
+        await backfillTabs({
+            main: reg.newlyRegisteredMain,
+            isolated: reg.newlyRegisteredIsolated,
+        });
+    }
 }
 let queue = Promise.resolve();
+let initPromise = null;
 let initialized = false;
-function serial(fn) {
-    const task = queue.then(async () => {
-        let freshInit = false;
-        if (!initialized) {
+async function ensureInitialized(autoBackfill = true) {
+    if (initialized)
+        return;
+    if (!initPromise) {
+        initPromise = (async () => {
             try {
-                await initialize();
+                await initialize(autoBackfill);
                 initialized = true;
-                freshInit = true;
             }
             catch (e) {
                 initialized = false;
                 throw e;
             }
-        }
-        return fn(freshInit);
+            finally {
+                initPromise = null;
+            }
+        })();
+    }
+    return initPromise;
+}
+function serial(fn, autoBackfill = true) {
+    const task = queue.then(async () => {
+        await ensureInitialized(autoBackfill);
+        return fn();
     });
     queue = task.catch(() => { });
     return task;
@@ -279,20 +397,22 @@ const sync = () => {
     void serial(async () => { }).catch(console.error);
 };
 chrome.runtime.onStartup.addListener(sync);
-chrome.runtime.onInstalled.addListener(() => {
-    void serial(async (freshInit) => {
-        if (!freshInit)
-            await backfillTabs();
-    }).catch(console.error);
+chrome.runtime.onInstalled.addListener((details) => {
+    void serial(async () => {
+        await backfillTabs({
+            main: details.reason === "install",
+            isolated: true,
+        });
+    }, false).catch(console.error);
 });
 const permissionsChanged = (granted) => {
-    void serial(async (freshInit) => {
+    void serial(async () => {
         await registration();
-        if (!freshInit && granted && (await contentAccess())) {
-            await backfillTabs();
+        if (granted && (await contentAccess())) {
+            await backfillTabs({ main: true, isolated: true });
         }
         await refresh();
-    }).catch(console.error);
+    }, false).catch(console.error);
 };
 chrome.permissions.onAdded.addListener(() => permissionsChanged(true));
 chrome.permissions.onRemoved.addListener(() => permissionsChanged(false));
@@ -300,25 +420,53 @@ async function handle(msg, sender) {
     if (!record(msg) || sender.id !== chrome.runtime.id)
         throw Error("Invalid sender or message.");
     if (msg.type === "frame") {
+        const tabId = sender.tab?.id, frameId = sender.frameId, prevCss = Array.isArray(msg.prevCss)
+            ? msg.prevCss.filter((s) => typeof s === "string")
+            : [];
         const top = hostname(sender.tab?.url), frame = hostname(sender.url) || hostname(sender.origin);
-        if (!top ||
+        if (tabId === undefined ||
+            frameId === undefined ||
+            !top ||
             !frame ||
             !current.ads ||
             current.mode === "basic" ||
-            !(await contentAccess()))
+            !(await contentAccess()) ||
+            state(current, top).exception) {
+            if (tabId !== undefined && frameId !== undefined && prevCss.length) {
+                await applyFrameCss(tabId, frameId, prevCss, []);
+            }
             return null;
-        if (state(current, top).exception)
-            return null;
+        }
         const selectors = [
             ...new Set([
                 ...placementsFor(placements, frame, top, slots),
                 ...customSelectorsFor(frame, top),
             ]),
         ];
+        const appliedCss = await applyFrameCss(tabId, frameId, prevCss, selectors);
         return {
             selectors,
+            appliedCss,
+            mainActive: current.mode === "complete",
             skipOfferedAds: includesSite(skipDomains, frame),
         };
+    }
+    if (msg.type === "frameCss") {
+        const tabId = sender.tab?.id, frameId = sender.frameId, top = hostname(sender.tab?.url);
+        if (tabId === undefined || frameId === undefined)
+            return { appliedCss: [] };
+        const prevCss = Array.isArray(msg.prevCss)
+            ? msg.prevCss.filter((s) => typeof s === "string")
+            : [];
+        const nextSelectors = top &&
+            current.ads &&
+            current.mode !== "basic" &&
+            !state(current, top).exception &&
+            Array.isArray(msg.selectors)
+            ? msg.selectors.filter((s) => typeof s === "string")
+            : [];
+        const appliedCss = await applyFrameCss(tabId, frameId, prevCss, nextSelectors);
+        return { appliedCss };
     }
     if (!["options.html", "popup.html"].some((path) => sender.url === chrome.runtime.getURL(path)))
         throw Error("Open the extension controls to make changes.");
@@ -362,6 +510,11 @@ async function handle(msg, sender) {
     throw Error("Unknown command.");
 }
 chrome.runtime.onMessage.addListener((msg, sender, respond) => {
-    void serial(() => handle(msg, sender)).then((value) => respond({ ok: true, value }), (e) => respond({ ok: false, error: String(e instanceof Error ? e.message : e) }));
+    const isReadOnly = record(msg) &&
+        (msg.type === "frame" || msg.type === "frameCss" || msg.type === "read");
+    const run = isReadOnly
+        ? ensureInitialized().then(() => handle(msg, sender))
+        : serial(() => handle(msg, sender));
+    void run.then((value) => respond({ ok: true, value }), (e) => respond({ ok: false, error: String(e instanceof Error ? e.message : e) }));
     return true;
 });

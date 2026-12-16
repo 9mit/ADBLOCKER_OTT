@@ -251,8 +251,64 @@
     }
   },
   {
+    "priority": 90,
+    "action": { "type": "allow" },
+    "condition": {
+      "urlFilter": "||hotstar.com/v1/identify",
+      "resourceTypes": ["xmlhttprequest", "ping", "other"]
+    }
+  },
+  {
+    "priority": 90,
+    "action": { "type": "allow" },
+    "condition": {
+      "urlFilter": "||hotstar.com/v1/track",
+      "resourceTypes": ["xmlhttprequest", "ping", "other"]
+    }
+  },
+  {
+    "priority": 90,
+    "action": { "type": "allow" },
+    "condition": {
+      "urlFilter": "||bifrost-api.hotstar.com^",
+      "resourceTypes": ["xmlhttprequest", "ping", "script", "image", "other"]
+    }
+  },
+  {
+    "priority": 86,
+    "action": { "type": "redirect", "redirect": { "extensionPath": "/war/adsbygoogle.js" } },
+    "condition": {
+      "urlFilter": "||pagead2.googlesyndication.com/pagead/js/adsbygoogle.js",
+      "resourceTypes": ["script"]
+    }
+  },
+  {
+    "priority": 86,
+    "action": { "type": "redirect", "redirect": { "extensionPath": "/war/gpt.js" } },
+    "condition": {
+      "urlFilter": "||securepubads.g.doubleclick.net/tag/js/gpt.js",
+      "resourceTypes": ["script"]
+    }
+  },
+  {
+    "priority": 86,
+    "action": { "type": "redirect", "redirect": { "extensionPath": "/war/gpt.js" } },
+    "condition": {
+      "urlFilter": "||www.googletagservices.com/tag/js/gpt.js",
+      "resourceTypes": ["script"]
+    }
+  },
+  {
+    "priority": 86,
+    "action": { "type": "redirect", "redirect": { "extensionPath": "/war/apstag.js" } },
+    "condition": {
+      "urlFilter": "||c.amazon-adsystem.com/aax2/apstag.js",
+      "resourceTypes": ["script"]
+    }
+  },
+  {
     "priority": 85,
-    "action": { "type": "redirect", "redirect": { "extensionPath": "/war/noop.js" } },
+    "action": { "type": "redirect", "redirect": { "extensionPath": "/war/google-pal.js" } },
     "condition": {
       "urlFilter": "||imasdk.googleapis.com/js/sdkloader/pal.js",
       "resourceTypes": ["script"]
@@ -260,7 +316,7 @@
   },
   {
     "priority": 85,
-    "action": { "type": "redirect", "redirect": { "extensionPath": "/war/noop.js" } },
+    "action": { "type": "redirect", "redirect": { "extensionPath": "/war/ad_status.js" } },
     "condition": {
       "urlFilter": "||static.doubleclick.net/instream/ad_status.js",
       "resourceTypes": ["script"]
@@ -444,110 +500,46 @@
     }
   },
   {
-    "priority": 85,
+    "priority": 75,
     "action": { "type": "block" },
     "condition": {
       "regexFilter": "^https?://[^/?#]*hotstar\\.com/[^?#]*(/preroll|/midroll|/postroll|/ad_break|/ads/|/adserver|/vast|/vmap)",
-      "resourceTypes": ["xmlhttprequest", "media", "other", "script"]
+      "resourceTypes": ["script"]
     }
   },
   {
-    "priority": 85,
+    "priority": 75,
     "action": { "type": "block" },
     "condition": {
       "regexFilter": "^https?://[^/?#]*hotstarext\\.com/[^?#]*(/preroll|/midroll|/postroll|/ads/|/adserver|/vast|/vmap)",
-      "resourceTypes": ["xmlhttprequest", "media", "other", "script"]
+      "resourceTypes": ["script"]
     }
   },
   {
-    "priority": 85,
-    "action": { "type": "block" },
-    "condition": {
-      "urlFilter": "||hotstar.com/v1/identify",
-      "resourceTypes": ["xmlhttprequest", "ping", "other"]
-    }
-  },
-  {
-    "priority": 85,
-    "action": { "type": "block" },
-    "condition": {
-      "urlFilter": "||hotstar.com/v1/track",
-      "resourceTypes": ["xmlhttprequest", "ping", "other"]
-    }
-  },
-  {
-    "priority": 85,
-    "action": { "type": "block" },
-    "condition": {
-      "urlFilter": "||hotstar.com/v1/events",
-      "resourceTypes": ["xmlhttprequest", "ping", "other"]
-    }
-  },
-  {
-    "priority": 85,
-    "action": { "type": "block" },
-    "condition": {
-      "urlFilter": "||bifrost-api.hotstar.com/v1/events",
-      "resourceTypes": ["xmlhttprequest", "ping", "other"]
-    }
-  },
-  {
-    "priority": 85,
-    "action": { "type": "block" },
-    "condition": {
-      "urlFilter": "||bifrost-api.hotstar.com/v1/track",
-      "resourceTypes": ["xmlhttprequest", "ping", "other"]
-    }
-  },
-  {
-    "priority": 85,
-    "action": { "type": "block" },
-    "condition": {
-      "urlFilter": "||bifrost-api.hotstar.com/v1/ad",
-      "resourceTypes": ["xmlhttprequest", "ping", "media", "other"]
-    }
-  },
-  {
-    "priority": 85,
-    "action": { "type": "block" },
-    "condition": {
-      "urlFilter": "||bifrost-api.hotstar.com/v2/ad",
-      "resourceTypes": ["xmlhttprequest", "ping", "media", "other"]
-    }
-  },
-  {
-    "priority": 85,
+    "priority": 75,
     "action": { "type": "block" },
     "condition": {
       "urlFilter": "||akamaized.net/*/preroll",
-      "initiatorDomains": ["hotstar.com", "jiocinema.com", "sonyliv.com", "zee5.com", "mxplayer.in"],
+      "initiatorDomains": ["jiocinema.com", "sonyliv.com", "zee5.com", "mxplayer.in"],
       "resourceTypes": ["xmlhttprequest", "media", "other"]
     }
   },
   {
-    "priority": 85,
+    "priority": 75,
     "action": { "type": "block" },
     "condition": {
       "urlFilter": "||akamaized.net/*/midroll",
-      "initiatorDomains": ["hotstar.com", "jiocinema.com", "sonyliv.com", "zee5.com", "mxplayer.in"],
+      "initiatorDomains": ["jiocinema.com", "sonyliv.com", "zee5.com", "mxplayer.in"],
       "resourceTypes": ["xmlhttprequest", "media", "other"]
     }
   },
   {
-    "priority": 85,
+    "priority": 75,
     "action": { "type": "block" },
     "condition": {
       "urlFilter": "||akamaized.net/*/ads/",
-      "initiatorDomains": ["hotstar.com", "jiocinema.com", "sonyliv.com", "zee5.com", "mxplayer.in"],
+      "initiatorDomains": ["jiocinema.com", "sonyliv.com", "zee5.com", "mxplayer.in"],
       "resourceTypes": ["xmlhttprequest", "media", "other"]
-    }
-  },
-  {
-    "priority": 85,
-    "action": { "type": "block" },
-    "condition": {
-      "urlFilter": "||disneyplus.com/v1/ad",
-      "resourceTypes": ["xmlhttprequest", "ping", "other"]
     }
   },
   {

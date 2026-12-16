@@ -5,7 +5,7 @@ const PROCEDURAL_RE =
   /##\+js|#@#|\+js\(|:-abp-|:style\(|:upward\(|:remove(?:-attr|-class)?\(|:has-text\(|:matches-(?:css|attr|prop)|:xpath\(|:min-text-length\(|:watch-attr\(|:others\(|\^script:/i;
 
 const BANNED_STANDALONE_RE =
-  /^(?:[.#](?:overlay|popup|modal|banner|promo|sponsor|sponsored|dialog)|\[(?:class|id)\s*[*^$~|]?=\s*["']?(?:sponsor|popup|modal|overlay|banner|promo|dialog)["']?(?:\s+[is])?\]|\[role\s*=\s*["']?dialog["']?\]|\[aria-modal\s*=\s*["']?true["']?\]|\[id\^=["']?promo["']?\])$/i;
+  /^(?:[.#](?:overlay|popup|modal|banner|promo|sponsor|sponsored|dialog)|div\[data-testid=["']?bbtype-video["']?\]|\[(?:class|id)\s*[*^$~|]?=\s*["']?(?:sponsor|popup|modal|overlay|banner|promo|dialog)["']?(?:\s+[is])?\]|\[role\s*=\s*["']?dialog["']?\]|\[aria-modal\s*=\s*["']?true["']?\]|\[id\^=["']?promo["']?\])$/i;
 
 const BANNED_SUBSTRING_ATTR_RE =
   /\[(?:class|id)\s*\*=\s*["']?(?:sponsor|popup|modal|overlay|banner|promo|dialog)/i;

@@ -1,34 +1,48 @@
 // Classic MAIN-world ad-interception script (compiled standalone, zero imports/exports).
-// Runs at document_start with O(1) host/URL fast paths and non-destructive chained wrapping.
+// Runs at document_start with O(1) host/URL fast paths and native-cloaked Proxy wrapping.
 (() => {
-  const g = globalThis as typeof globalThis & Record<symbol, unknown>;
-  const MAIN_GUARD = Symbol.for("stillframe.main.v1");
-  if (g[MAIN_GUARD]) return;
+  const g = globalThis as typeof globalThis;
 
-  function defineHidden(target: object, sym: symbol, value: unknown = true): void {
+  // Native-cloaked Proxy wrapper + Function.prototype.toString shield (zero own properties or symbols).
+  const origFnToString = Function.prototype.toString;
+  const cloakedStrings = new WeakMap<Function, string>();
+
+  function nativeSignature(fn: Function): string {
     try {
-      Object.defineProperty(target, sym, {
-        value,
+      return Reflect.apply(origFnToString, fn, []);
+    } catch {
+      return `function ${fn.name || ""}() { [native code] }`;
+    }
+  }
+
+  function cloakProxy<T extends Function>(orig: T, handler: ProxyHandler<T>): T {
+    const sig = nativeSignature(orig);
+    const proxy = new Proxy(orig, handler);
+    cloakedStrings.set(proxy, sig);
+    return proxy;
+  }
+
+  if (typeof origFnToString === "function") {
+    const cloakedToString = cloakProxy(origFnToString, {
+      apply(target, thisArg, args) {
+        if (typeof thisArg === "function") {
+          const sig = cloakedStrings.get(thisArg);
+          if (sig !== undefined) return sig;
+        }
+        return Reflect.apply(target, thisArg, args);
+      },
+    });
+    try {
+      Object.defineProperty(Function.prototype, "toString", {
+        value: cloakedToString,
         configurable: true,
-        writable: false,
+        writable: true,
         enumerable: false,
       });
     } catch {
-      // Ignore if target is non-extensible.
+      // Ignore if Function.prototype.toString is locked.
     }
   }
-  defineHidden(g, MAIN_GUARD, true);
-
-  const SYM_FETCH = Symbol.for("stillframe.fetch.v1");
-  const SYM_XHR_OPEN = Symbol.for("stillframe.xhr.open.v1");
-  const SYM_XHR_SEND = Symbol.for("stillframe.xhr.send.v1");
-  const SYM_RESP_JSON = Symbol.for("stillframe.response.json.v1");
-  const SYM_RESP_TEXT = Symbol.for("stillframe.response.text.v1");
-  const SYM_JSON_PARSE = Symbol.for("stillframe.json.parse.v1");
-  const SYM_WORKER = Symbol.for("stillframe.worker.v1");
-  const SYM_OPEN = Symbol.for("stillframe.open.v1");
-  const SYM_YT_PLAYER = Symbol.for("stillframe.ytInitialPlayerResponse.v1");
-  const SYM_YT_DATA = Symbol.for("stillframe.ytInitialData.v1");
 
   const HOST = (() => {
     try {
@@ -113,25 +127,18 @@
     isPeacock ||
     isCrunchyroll;
 
-  // uBOL-style anti-adblock bait defusal (configurable, non-destructive).
-  for (const [baitKey, baitVal] of [
-    ["canRunAds", true],
-    ["isAdBlockActive", false],
-    ["adblock", false],
-    ["adsBlocked", false],
-  ] as const) {
-    try {
-      if (Object.getOwnPropertyDescriptor(g, baitKey) === undefined) {
-        Object.defineProperty(g, baitKey, {
-          value: baitVal,
-          configurable: true,
-          writable: true,
-          enumerable: false,
-        });
-      }
-    } catch {
-      // Ignore locked global.
+  // Natural enumerable bait variable when external /ads.js bait scripts are blocked.
+  try {
+    if (Object.getOwnPropertyDescriptor(g, "canRunAds") === undefined) {
+      Object.defineProperty(g, "canRunAds", {
+        value: true,
+        configurable: true,
+        writable: true,
+        enumerable: true,
+      });
     }
+  } catch {
+    // Ignore locked global.
   }
 
   // --- O(1) URL Guards ---
@@ -180,6 +187,8 @@
     ".ssa",
     ".ismv",
     ".isma",
+    ".dash",
+    ".m4b",
     ".key",
     ".wasm",
     ".png",
@@ -269,8 +278,37 @@
   }
 
   function isShortCircuitAdEndpoint(lowerUrl: string): "json" | "plex" | "vast" | "" {
-    if (isYouTube && lowerUrl.includes("/youtubei/v1/player/ad_break")) {
-      return "json";
+    if (isYouTube) {
+      if (lowerUrl.includes("/youtubei/v1/player/ad_break")) return "json";
+      if (
+        lowerUrl.includes("/api/stats/ads") ||
+        lowerUrl.includes("/pcs/activeview") ||
+        lowerUrl.includes("/ptracking")
+      ) {
+        return "json";
+      }
+    }
+    if (isHotstar) {
+      if (
+        lowerUrl.includes("bifrost-api.hotstar.com/v1/events") ||
+        lowerUrl.includes("bifrost-api.hotstar.com/v2/events") ||
+        lowerUrl.includes("bifrost-api.hotstar.com/v1/track") ||
+        lowerUrl.includes("bifrost-api.hotstar.com/v1/ad") ||
+        lowerUrl.includes("bifrost-api.hotstar.com/v2/ad") ||
+        lowerUrl.includes("hotstar.com/v1/events") ||
+        lowerUrl.includes("hotstar.com/v1/track") ||
+        lowerUrl.includes("disneyplus.com/v1/ad")
+      ) {
+        return /\/(?:vast|vmap)(?:[/?#]|$)/.test(lowerUrl) ? "vast" : "json";
+      }
+      if (
+        !shouldInspectPlaylistUrl(lowerUrl) &&
+        /hotstar(?:ext)?\.com\/[^?#]*(?:\/preroll|\/midroll|\/postroll|\/ad_break|\/adserver|\/vast|\/vmap)(?:[/?#]|$)/.test(
+          lowerUrl,
+        )
+      ) {
+        return /\/(?:vast|vmap)(?:[/?#]|$)/.test(lowerUrl) ? "vast" : "json";
+      }
     }
     if (isPlex && lowerUrl.includes("clients.plex.tv/api/v2/ads")) {
       return "plex";
@@ -281,11 +319,24 @@
     return "";
   }
 
+  function isStealthBeaconUrl(lowerUrl: string): boolean {
+    if (isShortCircuitAdEndpoint(lowerUrl)) return true;
+    if (
+      lowerUrl.includes("doubleclick.net") ||
+      lowerUrl.includes("googlesyndication.com") ||
+      lowerUrl.includes("googleadservices.com") ||
+      lowerUrl.includes("scorecardresearch.com")
+    ) {
+      return true;
+    }
+    return false;
+  }
+
   function shouldInspectPlaylistUrl(lowerUrl: string): boolean {
     if (!isHlsHost) return false;
     const clean = stripQueryHash(lowerUrl);
-    const isHls = clean.endsWith(".m3u8") || lowerUrl.includes(".m3u8?");
-    const isDash = clean.endsWith(".mpd") || lowerUrl.includes(".mpd?");
+    const isHls = clean.endsWith(".m3u8");
+    const isDash = clean.endsWith(".mpd");
     if (!isHls && !isDash) return false;
     if (isTwitch) {
       return (
@@ -337,7 +388,9 @@
         lower.includes("bifrost") ||
         lower.includes("/dai") ||
         lower.includes("/ssai") ||
-        lower.includes("/ad")
+        /\/(?:ad|ads|adbreak|ad_break|adserver|preroll|midroll|postroll|vast|vmap)(?:[/?#]|$)/.test(
+          lower,
+        )
       );
     }
     if (isJioCinema) {
@@ -456,6 +509,11 @@
     "timedTextUrls",
     "playbackUrls",
     "playBackSets",
+    "playbackSets",
+    "playbackContext",
+    "licenseUrl",
+    "certificateUrl",
+    "laUrl",
     "mediaAssets",
     "video_tracks",
     "audio_tracks",
@@ -588,6 +646,15 @@
       }
 
       const obj = node as Record<string, unknown>;
+      // Never mutate device/playback capability objects (e.g. Hotstar client_capabilities.ads = ["non_ssai"]).
+      if (
+        "video_codec" in obj ||
+        "audio_channel" in obj ||
+        "drm_parameters" in obj ||
+        ("encryption" in obj && "container" in obj)
+      ) {
+        return;
+      }
       if (
         cfg.youtubeEnforcement &&
         "playabilityStatus" in obj &&
@@ -615,7 +682,13 @@
         if (cfg.emptyArrayKeys?.has(k)) {
           const val = obj[k];
           if (Array.isArray(val)) {
-            if (val.length > 0) {
+            if (
+              val.length > 0 &&
+              !(
+                k === "ads" &&
+                val.every((item) => typeof item === "string" && !item.startsWith("http"))
+              )
+            ) {
               obj[k] = [];
               mutated = true;
             }
@@ -656,9 +729,7 @@
 
   const PRIME_PRUNE_CFG: PruneConfig = {
     deleteKeys: new Set([
-      "adBreaks",
       "auxiliaryContent",
-      "cuePoints",
       "preroll",
       "midroll",
       "postroll",
@@ -669,8 +740,6 @@
 
   const NETFLIX_PRUNE_CFG: PruneConfig = {
     deleteKeys: new Set([
-      "adBreaks",
-      "adverts",
       "playbackAdContext",
       "adBreakLocation",
       "advertsById",
@@ -680,7 +749,7 @@
 
   function isHotstarAdItem(item: unknown): boolean {
     if (!isRecord(item)) return false;
-    if (item.isAd === true || typeof item.adBreakId === "string") return true;
+    if (item.isAd === true) return true;
     const t = typeof item.type === "string" ? item.type.toUpperCase() : "";
     if (t === "AD_BREAK" || t === "PREROLL" || t === "MIDROLL" || t === "POSTROLL") {
       return true;
@@ -695,34 +764,16 @@
 
   const HOTSTAR_PRUNE_CFG: PruneConfig = {
     deleteKeys: new Set([
-      "adConfig",
-      "adBreaks",
-      "ad_breaks",
-      "adBreaksV2",
-      "adBreak",
-      "adSlots",
-      "adSlot",
-      "adInfo",
-      "adMetadata",
-      "ads",
-      "adServe",
-      "adUnit",
-      "adMarkers",
-      "cuePoints",
-      "daiConfig",
       "vastUrl",
       "vmapUrl",
       "vast",
       "vmap",
-      "ssai",
       "preRoll",
       "midRoll",
       "postRoll",
       "preroll",
       "midroll",
       "postroll",
-      "adResponse",
-      "bifrostAds",
     ]),
     emptyArrayKeys: new Set([
       "adBreaks",
@@ -738,55 +789,42 @@
   };
 
   const JIOCINEMA_PRUNE_CFG: PruneConfig = {
-    deleteKeys: new Set(["adConfig", "adBreaks", "vastUrl", "vmapUrl", "ads"]),
+    deleteKeys: new Set(["vastUrl", "vmapUrl"]),
     emptyArrayKeys: new Set(["adBreaks", "ads"]),
   };
 
   const SONYLIV_PRUNE_CFG: PruneConfig = {
-    deleteKeys: new Set(["adTagUrl", "vastUrl", "adBreaks", "ads"]),
+    deleteKeys: new Set(["adTagUrl", "vastUrl"]),
     emptyArrayKeys: new Set(["adBreaks", "ads"]),
   };
 
   const ZEE5_PRUNE_CFG: PruneConfig = {
-    deleteKeys: new Set([
-      "ad_markers",
-      "adBreak",
-      "adBreaks",
-      "vastTag",
-      "dai_url",
-      "ssai",
-    ]),
+    deleteKeys: new Set(["vastTag", "dai_url"]),
     emptyArrayKeys: new Set(["ad_markers", "adBreaks"]),
   };
 
   const MX_PRUNE_CFG: PruneConfig = {
-    deleteKeys: new Set([
-      "adInfo",
-      "vastUrl",
-      "adBreaks",
-      "preroll",
-      "midroll",
-    ]),
+    deleteKeys: new Set(["vastUrl", "preroll", "midroll"]),
     emptyArrayKeys: new Set(["adBreaks"]),
   };
 
   const HULU_PRUNE_CFG: PruneConfig = {
-    deleteKeys: new Set(["ad_breaks", "adBreaks", "ads"]),
+    deleteKeys: new Set(),
     emptyArrayKeys: new Set(["ad_breaks", "adBreaks", "ads"]),
   };
 
   const MAX_PRUNE_CFG: PruneConfig = {
-    deleteKeys: new Set(["ssaiInfo", "adBreaks", "freewheel", "dai", "ads"]),
+    deleteKeys: new Set(["freewheel"]),
     emptyArrayKeys: new Set(["adBreaks", "ads"]),
   };
 
   const PEACOCK_PRUNE_CFG: PruneConfig = {
-    deleteKeys: new Set(["adBreaks", "adInfo", "freewheel", "ssai", "ads"]),
+    deleteKeys: new Set(["freewheel"]),
     emptyArrayKeys: new Set(["adBreaks", "ads"]),
   };
 
   const PARAMOUNT_PRUNE_CFG: PruneConfig = {
-    deleteKeys: new Set(["adBreaks", "adManager", "dai", "vast"]),
+    deleteKeys: new Set(["vast"]),
     emptyArrayKeys: new Set(["adBreaks"]),
   };
 
@@ -863,6 +901,7 @@
   }
   const twitchVariantInfo = new Map<string, { height: number; bandwidth: number }>();
   const twitchBackupInFlight = new Map<string, Promise<string | null>>();
+  const twitchBackupCooldown = new Map<string, number>();
   let twitchMasterCache: {
     key: string;
     variants: TwitchVariant[];
@@ -870,7 +909,7 @@
   } | null = null;
   let twitchBackupCache: { key: string; text: string; ts: number } | null =
     null;
-  const twitchAdSegMap = new Map<string, { meta: string[]; uri: string }>();
+  const twitchAdSegMap = new Map<string, { meta: string[]; uri: string; pdtMs: number }>();
 
   function timeoutSignal(ms: number): AbortSignal | undefined {
     try {
@@ -899,6 +938,7 @@
         twitchVodId = "";
         twitchMasterCache = null;
         twitchBackupCache = null;
+        twitchBackupCooldown.clear();
         twitchAdSegMap.clear();
       }
       return;
@@ -910,6 +950,7 @@
         twitchChannel = "";
         twitchMasterCache = null;
         twitchBackupCache = null;
+        twitchBackupCooldown.clear();
         twitchAdSegMap.clear();
       }
     }
@@ -1018,7 +1059,7 @@
   ): Promise<string | null> {
     const variantUrl = pickMatchedVariant(variants, targetHeight, targetBandwidth);
     if (!variantUrl) return null;
-    const signal = timeoutSignal(2000);
+    const signal = timeoutSignal(1200);
     const mediaRes = await Reflect.apply(rawFetch, globalThis, [
       variantUrl,
       signal ? { signal } : undefined,
@@ -1059,9 +1100,13 @@
     if (
       twitchBackupCache &&
       twitchBackupCache.key === fullCacheKey &&
-      now - twitchBackupCache.ts < 1800
+      now - twitchBackupCache.ts < 3500
     ) {
       return twitchBackupCache.text;
+    }
+    const cooldownUntil = twitchBackupCooldown.get(fullCacheKey) ?? 0;
+    if (now < cooldownUntil) {
+      return null;
     }
     const existing = twitchBackupInFlight.get(fullCacheKey);
     if (existing) return existing;
@@ -1090,7 +1135,7 @@
           : `query PlaybackAccessToken_Template($login: String!, $playerType: String!) { streamPlaybackAccessToken(channelName: $login, params: {platform: "web", playerBackend: "mediaplayer", playerType: $playerType}) { value signature } }`;
 
         for (const playerType of ["embed", "popout", "autoplay"]) {
-          const gqlSignal = timeoutSignal(2000);
+          const gqlSignal = timeoutSignal(1200);
           const gqlRes = await Reflect.apply(rawFetch, globalThis, [
             "https://gql.twitch.tv/gql",
             {
@@ -1136,7 +1181,7 @@
             sig: tokObj.signature,
             token: tokObj.value,
           });
-          const masterSignal = timeoutSignal(2000);
+          const masterSignal = timeoutSignal(1200);
           const masterRes = await Reflect.apply(rawFetch, globalThis, [
             `${base}?${params.toString()}`,
             masterSignal ? { signal: masterSignal } : undefined,
@@ -1153,6 +1198,7 @@
             fullCacheKey,
           );
           if (clean) {
+            twitchBackupCooldown.delete(fullCacheKey);
             twitchMasterCache = {
               key: cacheKey,
               variants,
@@ -1161,8 +1207,9 @@
             return clean;
           }
         }
+        twitchBackupCooldown.set(fullCacheKey, Date.now() + 15_000);
       } catch {
-        // Ignore network/GQL/timeout failures and fall back gracefully.
+        twitchBackupCooldown.set(fullCacheKey, Date.now() + 8000);
       } finally {
         twitchBackupInFlight.delete(fullCacheKey);
       }
@@ -1210,48 +1257,129 @@
     return segs;
   }
 
+  function countUncachedTwitchAdSegments(lines: string[]): number {
+    let inAd = false;
+    let currentPdt = "";
+    let uncached = 0;
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i] ?? "";
+      const upper = line.toUpperCase();
+      if (upper.startsWith("#EXT-X-DATERANGE:")) {
+        inAd =
+          upper.includes("TWITCH-STITCHED-AD") ||
+          upper.includes("STITCHED-AD") ||
+          upper.includes("SCTE35-OUT");
+        continue;
+      }
+      if (upper.startsWith("#EXT-X-CUE-OUT")) {
+        inAd = true;
+        continue;
+      }
+      if (upper.startsWith("#EXT-X-CUE-IN")) {
+        inAd = false;
+        continue;
+      }
+      if (upper.startsWith("#EXT-X-DISCONTINUITY")) {
+        if (upper.includes("AD")) inAd = true;
+        continue;
+      }
+      if (line.startsWith("#")) {
+        if (upper.startsWith("#EXT-X-PROGRAM-DATE-TIME:")) {
+          currentPdt = line.slice("#EXT-X-PROGRAM-DATE-TIME:".length).trim();
+        }
+        continue;
+      }
+      if (!line.trim()) continue;
+      if (inAd) {
+        const segKey = currentPdt || line.trim();
+        if (!twitchAdSegMap.has(segKey)) uncached++;
+      }
+      currentPdt = "";
+    }
+    return uncached;
+  }
+
   function pickStickyBackupSegment(
     segKey: string,
     adPdtMs: number,
     backupSegs: HlsSegmentEntry[],
     usedUris: Set<string>,
-    fallbackCursor: { idx: number },
+    cursor: { idx: number; lastPdtMs: number; remainingUncached: number },
   ): HlsSegmentEntry | undefined {
     const cached = twitchAdSegMap.get(segKey);
-    if (cached) return { ...cached, pdtMs: adPdtMs };
+    if (
+      cached &&
+      (!Number.isFinite(cached.pdtMs) || cached.pdtMs >= cursor.lastPdtMs)
+    ) {
+      usedUris.add(cached.uri);
+      if (Number.isFinite(cached.pdtMs)) cursor.lastPdtMs = cached.pdtMs;
+      return { ...cached };
+    }
 
-    let chosen: HlsSegmentEntry | undefined;
+    const remaining = Math.max(1, cursor.remainingUncached);
+    cursor.remainingUncached = Math.max(0, cursor.remainingUncached - 1);
+    const maxStartIdx = Math.max(cursor.idx, backupSegs.length - remaining);
+
+    let chosenIdx = -1;
     if (Number.isFinite(adPdtMs)) {
       let bestDiff = Infinity;
-      for (const cand of backupSegs) {
-        if (!Number.isFinite(cand.pdtMs) || usedUris.has(cand.uri)) continue;
+      for (let i = cursor.idx; i <= Math.min(maxStartIdx, backupSegs.length - 1); i++) {
+        const cand = backupSegs[i];
+        if (
+          !cand ||
+          !Number.isFinite(cand.pdtMs) ||
+          usedUris.has(cand.uri) ||
+          cand.pdtMs < cursor.lastPdtMs
+        ) {
+          continue;
+        }
         const diff = Math.abs(cand.pdtMs - adPdtMs);
-        if (diff < bestDiff) {
+        if (diff <= 4000 && diff < bestDiff) {
           bestDiff = diff;
-          chosen = cand;
+          chosenIdx = i;
         }
       }
     }
-    if (!chosen) {
-      while (fallbackCursor.idx < backupSegs.length) {
-        const cand = backupSegs[fallbackCursor.idx++];
-        if (cand && !usedUris.has(cand.uri)) {
-          chosen = cand;
+    if (chosenIdx === -1) {
+      for (let i = Math.min(maxStartIdx, backupSegs.length - 1); i < backupSegs.length; i++) {
+        const cand = backupSegs[i];
+        if (
+          cand &&
+          !usedUris.has(cand.uri) &&
+          (!Number.isFinite(cand.pdtMs) || cand.pdtMs >= cursor.lastPdtMs)
+        ) {
+          chosenIdx = i;
           break;
         }
       }
-      if (!chosen) {
-        chosen = backupSegs[fallbackCursor.idx % backupSegs.length];
-        fallbackCursor.idx++;
+    }
+    if (chosenIdx === -1) {
+      for (let i = cursor.idx; i < backupSegs.length; i++) {
+        const cand = backupSegs[i];
+        if (cand && !usedUris.has(cand.uri)) {
+          chosenIdx = i;
+          break;
+        }
       }
     }
+    if (chosenIdx === -1) {
+      chosenIdx = cursor.idx % backupSegs.length;
+    }
+
+    const chosen = backupSegs[chosenIdx];
     if (chosen) {
+      cursor.idx = Math.min(backupSegs.length, chosenIdx + 1);
+      if (Number.isFinite(chosen.pdtMs)) cursor.lastPdtMs = chosen.pdtMs;
       usedUris.add(chosen.uri);
       if (twitchAdSegMap.size > 300) {
         const firstKey = twitchAdSegMap.keys().next().value;
         if (firstKey !== undefined) twitchAdSegMap.delete(firstKey);
       }
-      twitchAdSegMap.set(segKey, { meta: chosen.meta, uri: chosen.uri });
+      twitchAdSegMap.set(segKey, {
+        meta: chosen.meta,
+        uri: chosen.uri,
+        pdtMs: chosen.pdtMs,
+      });
     }
     return chosen;
   }
@@ -1263,7 +1391,11 @@
     const lines = primaryM3u8.split(/\r?\n/);
     const out: string[] = [];
     const usedUris = new Set<string>();
-    const fallbackCursor = { idx: 0 };
+    const cursor = {
+      idx: 0,
+      lastPdtMs: -Infinity,
+      remainingUncached: countUncachedTwitchAdSegments(lines),
+    };
     let inAd = false;
     let wasInAd = false;
     let currentPdt = "";
@@ -1332,7 +1464,7 @@
           currentPdtMs,
           backupSegs,
           usedUris,
-          fallbackCursor,
+          cursor,
         );
         if (replacement) {
           for (const m of replacement.meta) pushLine(m);
@@ -1417,6 +1549,7 @@
   function stripDashAdPeriods(mpd: string): string {
     if (!mpd || !mpd.includes("<Period")) return mpd;
     const isDynamic = /\btype\s*=\s*["']dynamic["']/i.test(mpd);
+    if (isDynamic) return mpd;
     const periodRe = /<Period\b[^>]*>[\s\S]*?<\/Period>|<Period\b[^>]*\/>/gi;
     interface DashPeriod {
       start: number;
@@ -1508,7 +1641,11 @@
       u.startsWith("#EXT-X-SERVER-CONTROL") ||
       u.startsWith("#EXT-X-PART-INF") ||
       u.startsWith("#EXT-X-ALLOW-CACHE") ||
-      u.startsWith("#EXT-X-I-FRAMES-ONLY")
+      u.startsWith("#EXT-X-I-FRAMES-ONLY") ||
+      u.startsWith("#EXT-X-SESSION-KEY") ||
+      u.startsWith("#EXT-X-SESSION-DATA") ||
+      u.startsWith("#EXT-X-DEFINE") ||
+      u.startsWith("#EXT-X-CONTENT-STEERING")
     );
   }
 
@@ -1539,6 +1676,8 @@
     const isVod =
       upper.includes("#EXT-X-ENDLIST") ||
       upper.includes("#EXT-X-PLAYLIST-TYPE:VOD");
+    // Never strip segments or SCTE-35 cues from live SSAI playlists (breaks live buffer & MEDIA-SEQUENCE).
+    if (!isVod) return m3u8;
 
     const lines = m3u8.split(/\r?\n/);
     const header: string[] = [];
@@ -1548,16 +1687,12 @@
       hasAdCue: boolean;
       hasAdSeg: boolean;
       segCount: number;
-      entryMap: string;
-      entryKey: string;
-      exitMap: string;
-      exitKey: string;
+      ownExitMap: string;
+      ownExitKey: string;
     }
     const blocks: HlsBlock[] = [];
     let current: HlsBlock | null = null;
     let inCue = false;
-    let activeMap = "";
-    let activeKey = "";
 
     const newBlock = (isDiscontinuity: boolean, initialLines: string[]): HlsBlock => ({
       isDiscontinuity,
@@ -1565,10 +1700,8 @@
       hasAdCue: false,
       hasAdSeg: false,
       segCount: 0,
-      entryMap: activeMap,
-      entryKey: activeKey,
-      exitMap: activeMap,
-      exitKey: activeKey,
+      ownExitMap: "",
+      ownExitKey: "",
     });
 
     for (let i = 0; i < lines.length; i++) {
@@ -1628,11 +1761,9 @@
         continue;
       }
       if (u.startsWith("#EXT-X-MAP:")) {
-        activeMap = line;
-        current.exitMap = line;
+        current.ownExitMap = line;
       } else if (u.startsWith("#EXT-X-KEY:")) {
-        activeKey = line;
-        current.exitKey = line;
+        current.ownExitKey = line;
       }
       current.lines.push(line);
       if (!line.startsWith("#") && line.trim()) {
@@ -1650,11 +1781,20 @@
       return !seenKept && index === 0;
     };
 
-    const kept: Array<{ block: HlsBlock; needDisc: boolean; prevExitMap: string; prevExitKey: string }> = [];
+    const kept: Array<{
+      block: HlsBlock;
+      needDisc: boolean;
+      entryMap: string;
+      entryKey: string;
+      prevExitMap: string;
+      prevExitKey: string;
+    }> = [];
     let seenKept = false;
     let droppedAfterKept = false;
     let removedLeadingSegs = 0;
     let removedLeadingDiscs = 0;
+    let activeMap = "";
+    let activeKey = "";
     let lastKeptExitMap = "";
     let lastKeptExitKey = "";
 
@@ -1673,16 +1813,24 @@
       if (b.segCount === 0 && !b.lines.some((l) => l.trim().startsWith("#EXT-X-MAP:") || l.trim().startsWith("#EXT-X-KEY:"))) {
         continue;
       }
+      const entryMap = activeMap;
+      const entryKey = activeKey;
+      const exitMap = b.ownExitMap || entryMap;
+      const exitKey = b.ownExitKey || entryKey;
+      activeMap = exitMap;
+      activeKey = exitKey;
       kept.push({
         block: b,
         needDisc: seenKept && droppedAfterKept,
+        entryMap,
+        entryKey,
         prevExitMap: lastKeptExitMap,
         prevExitKey: lastKeptExitKey,
       });
       seenKept = true;
       droppedAfterKept = false;
-      lastKeptExitMap = b.exitMap;
-      lastKeptExitKey = b.exitKey;
+      lastKeptExitMap = exitMap;
+      lastKeptExitKey = exitKey;
     }
 
     const totalSegs = kept.reduce((acc, k) => acc + k.block.segCount, 0);
@@ -1732,11 +1880,11 @@
       const emitCarryState = () => {
         if (insertedCarryState) return;
         insertedCarryState = true;
-        if (!hasOwnMapBeforeSeg && b.entryMap && b.entryMap !== entry.prevExitMap) {
-          rebuilt.push(b.entryMap);
+        if (!hasOwnMapBeforeSeg && entry.entryMap && entry.entryMap !== entry.prevExitMap) {
+          rebuilt.push(entry.entryMap);
         }
-        if (!hasOwnKeyBeforeSeg && b.entryKey && b.entryKey !== entry.prevExitKey) {
-          rebuilt.push(b.entryKey);
+        if (!hasOwnKeyBeforeSeg && entry.entryKey && entry.entryKey !== entry.prevExitKey) {
+          rebuilt.push(entry.entryKey);
         }
       };
 
@@ -1808,33 +1956,28 @@
   const OTT_PARSE_HINT =
     /adBreaks|ad_breaks|adBreaksV2|adSlots|adSlot|adConfig|adInfo|adMetadata|adTagUrl|ad_markers|adBreak|adBreakLocation|advertsById|ad_url|adInsertionMode|adServe|adUnit|adResponse|adManager|bifrostAds|auxiliaryContent|cuePoints|preroll|midroll|postroll|preRoll|midRoll|postRoll|daiConfig|dai_url|vastUrl|vastTag|vmapUrl|ssai|freewheel|adverts|playbackAdContext|"advertising"|"ads"|"adBreakId"|"ima"/;
 
-  if (
-    isOttJsonHost &&
-    !(JSON.parse as unknown as Record<symbol, unknown>)[SYM_JSON_PARSE]
-  ) {
+  if (isOttJsonHost && typeof origJsonParse === "function") {
     const hintRe = isYouTube ? YT_PARSE_HINT : OTT_PARSE_HINT;
-    const wrappedParse: typeof JSON.parse = function (
-      this: unknown,
-      ...args: Parameters<typeof JSON.parse>
-    ) {
-      const result: unknown = Reflect.apply(origJsonParse, this, args);
-      try {
-        const raw = args[0];
-        if (
-          typeof result === "object" &&
-          result !== null &&
-          typeof raw === "string" &&
-          raw.length > 32 &&
-          hintRe.test(raw)
-        ) {
-          prunePlatformJson(result);
+    const wrappedParse = cloakProxy(origJsonParse, {
+      apply(target, thisArg, args: Parameters<typeof JSON.parse>) {
+        const result: unknown = Reflect.apply(target, thisArg, args);
+        try {
+          const raw = args[0];
+          if (
+            typeof result === "object" &&
+            result !== null &&
+            typeof raw === "string" &&
+            raw.length > 32 &&
+            hintRe.test(raw)
+          ) {
+            prunePlatformJson(result);
+          }
+        } catch {
+          // Never fail caller JSON.parse.
         }
-      } catch {
-        // Never fail caller JSON.parse.
-      }
-      return result;
-    };
-    defineHidden(wrappedParse, SYM_JSON_PARSE, true);
+        return result;
+      },
+    });
     try {
       Object.defineProperty(JSON, "parse", {
         value: wrappedParse,
@@ -1908,129 +2051,123 @@
     return String(input ?? "");
   }
 
-  if (
-    typeof origFetch === "function" &&
-    !(origFetch as unknown as Record<symbol, unknown>)[SYM_FETCH]
-  ) {
-    const wrappedFetch: typeof globalThis.fetch = function (
-      this: unknown,
-      ...args: Parameters<typeof globalThis.fetch>
-    ): Promise<Response> {
-      const ctx = this === undefined || this === null ? globalThis : this;
-      const input = args[0];
-      const init = args[1];
-      const rawUrl = extractFetchUrl(input);
+  if ((isOttJsonHost || isHlsHost) && typeof origFetch === "function") {
+    const wrappedFetch = cloakProxy(origFetch, {
+      apply(target, _thisArg, args: Parameters<typeof globalThis.fetch>): Promise<Response> {
+        const input = args[0];
+        const init = args[1];
+        const rawUrl = extractFetchUrl(input);
 
-      if (!rawUrl || isIgnoredScheme(rawUrl) || isMediaOrDrmUrl(rawUrl)) {
-        return Reflect.apply(origFetch, ctx, args);
-      }
+        if (!rawUrl || isIgnoredScheme(rawUrl) || isMediaOrDrmUrl(rawUrl)) {
+          return Reflect.apply(target, globalThis, args);
+        }
 
-      const absUrl = toAbsUrl(rawUrl);
-      const lowerUrl = absUrl.toLowerCase();
+        const absUrl = toAbsUrl(rawUrl);
+        const lowerUrl = absUrl.toLowerCase();
 
-      if (isTwitch) {
-        if (lowerUrl.includes("usher.ttvnw.net")) {
-          extractTwitchChannelFromUrl(absUrl);
-        } else if (lowerUrl.includes("gql.twitch.tv/gql")) {
-          try {
-            const hdrs = init?.headers;
-            if (hdrs instanceof Headers) {
-              const cid = hdrs.get("Client-Id") ?? hdrs.get("client-id");
-              if (cid) twitchClientId = cid;
-            } else if (isRecord(hdrs)) {
-              const cid = hdrs["Client-Id"] ?? hdrs["client-id"];
-              if (typeof cid === "string" && cid) twitchClientId = cid;
+        if (isTwitch) {
+          if (lowerUrl.includes("usher.ttvnw.net")) {
+            extractTwitchChannelFromUrl(absUrl);
+          } else if (lowerUrl.includes("gql.twitch.tv/gql")) {
+            try {
+              const hdrs = init?.headers;
+              if (hdrs instanceof Headers) {
+                const cid = hdrs.get("Client-Id") ?? hdrs.get("client-id");
+                if (cid) twitchClientId = cid;
+              } else if (isRecord(hdrs)) {
+                const cid = hdrs["Client-Id"] ?? hdrs["client-id"];
+                if (typeof cid === "string" && cid) twitchClientId = cid;
+              }
+              if (typeof init?.body === "string") {
+                const m = /"login"\s*:\s*"([a-z0-9_]+)"/i.exec(init.body);
+                if (m?.[1]) twitchChannel = m[1].toLowerCase();
+              }
+            } catch {
+              // Ignore sniff error.
             }
-            if (typeof init?.body === "string") {
-              const m = /"login"\s*:\s*"([a-z0-9_]+)"/i.exec(init.body);
-              if (m?.[1]) twitchChannel = m[1].toLowerCase();
-            }
-          } catch {
-            // Ignore sniff error.
           }
         }
-      }
 
-      const shortKind = isShortCircuitAdEndpoint(lowerUrl);
-      if (shortKind === "json") {
-        return Promise.resolve(
-          buildSyntheticResponse(absUrl, "{}", "application/json"),
-        );
-      }
-      if (shortKind === "plex") {
-        return Promise.resolve(
-          buildSyntheticResponse(absUrl, EMPTY_PLEX_ADS, "application/json"),
-        );
-      }
-      if (shortKind === "vast") {
-        return Promise.resolve(
-          buildSyntheticResponse(absUrl, EMPTY_VAST, "application/xml"),
-        );
-      }
+        const shortKind = isShortCircuitAdEndpoint(lowerUrl);
+        if (shortKind === "json") {
+          return Promise.resolve(
+            buildSyntheticResponse(absUrl, "{}", "application/json"),
+          );
+        }
+        if (shortKind === "plex") {
+          return Promise.resolve(
+            buildSyntheticResponse(absUrl, EMPTY_PLEX_ADS, "application/json"),
+          );
+        }
+        if (shortKind === "vast") {
+          return Promise.resolve(
+            buildSyntheticResponse(absUrl, EMPTY_VAST, "application/xml"),
+          );
+        }
 
-      const isTwitchMaster = isTwitch && lowerUrl.includes("usher.ttvnw.net");
-      const inspectPlaylist = shouldInspectPlaylistUrl(lowerUrl);
-      if (!inspectPlaylist && !isTwitchMaster) {
-        return Reflect.apply(origFetch, ctx, args);
-      }
+        const isTwitchMaster = isTwitch && lowerUrl.includes("usher.ttvnw.net");
+        const inspectPlaylist = shouldInspectPlaylistUrl(lowerUrl);
+        if (!inspectPlaylist && !isTwitchMaster) {
+          return Reflect.apply(target, globalThis, args);
+        }
 
-      const promise: Promise<Response> = Reflect.apply(origFetch, ctx, args);
-      return promise.then(async (origRes: Response): Promise<Response> => {
-        try {
-          if (
-            !origRes ||
-            origRes.bodyUsed ||
-            origRes.type === "opaque" ||
-            origRes.status < 200 ||
-            origRes.status >= 300 ||
-            origRes.status === 204 ||
-            origRes.status === 205 ||
-            origRes.status === 304
-          ) {
-            return origRes;
-          }
-          const ct = (origRes.headers.get("content-type") ?? "").toLowerCase();
-          if (
-            ct.startsWith("video/") ||
-            ct.startsWith("audio/") ||
-            ct.startsWith("image/") ||
-            ct.startsWith("font/")
-          ) {
-            return origRes;
-          }
-          const resUrl = origRes.url || absUrl;
-          const clone = origRes.clone();
-          // Bypass wrapped Response.prototype.text so wrappedFetch sees raw unpruned payload.
-          const text = await Reflect.apply(origRespText, clone, []);
+        const promise: Promise<Response> = Reflect.apply(target, globalThis, args);
+        return promise.then(async (origRes: Response): Promise<Response> => {
+          try {
+            if (
+              !origRes ||
+              origRes.bodyUsed ||
+              origRes.type === "opaque" ||
+              origRes.status < 200 ||
+              origRes.status >= 300 ||
+              origRes.status === 204 ||
+              origRes.status === 205 ||
+              origRes.status === 304
+            ) {
+              return origRes;
+            }
+            const ct = (origRes.headers.get("content-type") ?? "").toLowerCase();
+            if (
+              ct.startsWith("video/") ||
+              ct.startsWith("audio/") ||
+              ct.startsWith("image/") ||
+              ct.startsWith("font/")
+            ) {
+              return origRes;
+            }
+            const resUrl = origRes.url || absUrl;
+            const clone = origRes.clone();
+            // Bypass wrapped Response.prototype.text so wrappedFetch sees raw unpruned payload.
+            const text = await Reflect.apply(origRespText, clone, []);
 
-          if (isTwitchMaster) {
-            recordTwitchPrimaryMaster(text);
-          }
+            if (isTwitchMaster) {
+              recordTwitchPrimaryMaster(text);
+            }
 
-          if (inspectPlaylist) {
-            if (isTwitch && hasTwitchAdCue(text)) {
-              const backup = await fetchTwitchBackupPlaylist(origFetch, resUrl);
-              if (backup) {
-                const swapped = swapTwitchAdSegments(text, backup);
-                if (swapped !== text) {
-                  return buildPatchedResponse(origRes, swapped);
+            if (inspectPlaylist) {
+              if (isTwitch && hasTwitchAdCue(text)) {
+                const backup = await fetchTwitchBackupPlaylist(origFetch, resUrl);
+                if (backup) {
+                  const swapped = swapTwitchAdSegments(text, backup);
+                  if (swapped !== text) {
+                    return buildPatchedResponse(origRes, swapped);
+                  }
+                }
+              } else {
+                const stripped = stripManifestAdCues(lowerUrl, text);
+                if (stripped !== text) {
+                  return buildPatchedResponse(origRes, stripped);
                 }
               }
-            } else {
-              const stripped = stripManifestAdCues(lowerUrl, text);
-              if (stripped !== text) {
-                return buildPatchedResponse(origRes, stripped);
-              }
             }
+            checkedResponses.add(origRes);
+            return origRes;
+          } catch {
+            return origRes;
           }
-          checkedResponses.add(origRes);
-          return origRes;
-        } catch {
-          return origRes;
-        }
-      });
-    };
-    defineHidden(wrappedFetch, SYM_FETCH, true);
+        });
+      },
+    });
     try {
       Object.defineProperty(globalThis, "fetch", {
         value: wrappedFetch,
@@ -2045,42 +2182,37 @@
 
   // --- Response.prototype.{json,text} ---
 
-  if (
-    typeof origRespJson === "function" &&
-    !(origRespJson as unknown as Record<symbol, unknown>)[SYM_RESP_JSON]
-  ) {
-    const wrappedJson = function (
-      this: Response,
-      ...args: Parameters<typeof Response.prototype.json>
-    ): Promise<unknown> {
-      const p: Promise<unknown> = Reflect.apply(origRespJson, this, args);
-      try {
-        const resUrl = this?.url ?? "";
-        if (
-          !this ||
-          checkedResponses.has(this) ||
-          !shouldInspectJsonUrl(resUrl)
-        ) {
+  if ((isOttJsonHost || isHlsHost) && typeof origRespJson === "function") {
+    const wrappedJson = cloakProxy(origRespJson, {
+      apply(target, thisArg: Response, args: Parameters<typeof Response.prototype.json>): Promise<unknown> {
+        const p: Promise<unknown> = Reflect.apply(target, thisArg, args);
+        try {
+          const resUrl = thisArg?.url ?? "";
+          if (
+            !thisArg ||
+            checkedResponses.has(thisArg) ||
+            !shouldInspectJsonUrl(resUrl)
+          ) {
+            return p;
+          }
+          return p.then((data: unknown) => {
+            try {
+              if (
+                resUrl.toLowerCase().includes("clients.plex.tv/api/v2/ads")
+              ) {
+                return { MediaContainer: { size: 0, Metadata: [] }, ads: [] };
+              }
+              prunePlatformJson(data, resUrl);
+            } catch {
+              // Preserve original parsed JSON.
+            }
+            return data;
+          });
+        } catch {
           return p;
         }
-        return p.then((data: unknown) => {
-          try {
-            if (
-              resUrl.toLowerCase().includes("clients.plex.tv/api/v2/ads")
-            ) {
-              return { MediaContainer: { size: 0, Metadata: [] }, ads: [] };
-            }
-            prunePlatformJson(data, resUrl);
-          } catch {
-            // Preserve original parsed JSON.
-          }
-          return data;
-        });
-      } catch {
-        return p;
-      }
-    };
-    defineHidden(wrappedJson, SYM_RESP_JSON, true);
+      },
+    });
     try {
       Object.defineProperty(Response.prototype, "json", {
         value: wrappedJson,
@@ -2093,43 +2225,38 @@
     }
   }
 
-  if (
-    typeof origRespText === "function" &&
-    !(origRespText as unknown as Record<symbol, unknown>)[SYM_RESP_TEXT]
-  ) {
-    const wrappedText = function (
-      this: Response,
-      ...args: Parameters<typeof Response.prototype.text>
-    ): Promise<string> {
-      const p: Promise<string> = Reflect.apply(origRespText, this, args);
-      try {
-        const resUrl = this?.url ?? "";
-        if (
-          !this ||
-          checkedResponses.has(this) ||
-          !shouldInspectTextUrl(resUrl)
-        ) {
+  if ((isOttJsonHost || isHlsHost) && typeof origRespText === "function") {
+    const wrappedText = cloakProxy(origRespText, {
+      apply(target, thisArg: Response, args: Parameters<typeof Response.prototype.text>): Promise<string> {
+        const p: Promise<string> = Reflect.apply(target, thisArg, args);
+        try {
+          const resUrl = thisArg?.url ?? "";
+          if (
+            !thisArg ||
+            checkedResponses.has(thisArg) ||
+            !shouldInspectTextUrl(resUrl)
+          ) {
+            return p;
+          }
+          return p.then(async (txt: string) => {
+            try {
+              if (isTwitch) {
+                if (txt.includes("#EXT-X-STREAM-INF:")) recordTwitchPrimaryMaster(txt);
+                if (hasTwitchAdCue(txt)) {
+                  const backup = await fetchTwitchBackupPlaylist(origFetch, resUrl);
+                  if (backup) return swapTwitchAdSegments(txt, backup);
+                }
+              }
+              return transformTextSync(resUrl, txt);
+            } catch {
+              return txt;
+            }
+          });
+        } catch {
           return p;
         }
-        return p.then(async (txt: string) => {
-          try {
-            if (isTwitch) {
-              if (txt.includes("#EXT-X-STREAM-INF:")) recordTwitchPrimaryMaster(txt);
-              if (hasTwitchAdCue(txt)) {
-                const backup = await fetchTwitchBackupPlaylist(origFetch, resUrl);
-                if (backup) return swapTwitchAdSegments(txt, backup);
-              }
-            }
-            return transformTextSync(resUrl, txt);
-          } catch {
-            return txt;
-          }
-        });
-      } catch {
-        return p;
-      }
-    };
-    defineHidden(wrappedText, SYM_RESP_TEXT, true);
+      },
+    });
     try {
       Object.defineProperty(Response.prototype, "text", {
         value: wrappedText,
@@ -2142,9 +2269,46 @@
     }
   }
 
-  // --- XMLHttpRequest.prototype.{open,send} ---
+  // --- Navigator.prototype.sendBeacon stealth drop ---
+  const origSendBeacon =
+    typeof Navigator !== "undefined" ? Navigator.prototype.sendBeacon : undefined;
+  if ((isOttJsonHost || isHlsHost) && typeof origSendBeacon === "function") {
+    const wrappedSendBeacon = cloakProxy(origSendBeacon, {
+      apply(
+        target,
+        thisArg: Navigator,
+        args: Parameters<typeof Navigator.prototype.sendBeacon>,
+      ): boolean {
+        try {
+          const rawUrl = String(args[0] ?? "");
+          if (rawUrl && !isIgnoredScheme(rawUrl)) {
+            const lowerUrl = toAbsUrl(rawUrl).toLowerCase();
+            if (isStealthBeaconUrl(lowerUrl)) return true;
+          }
+        } catch {
+          // Fall through on invalid URL.
+        }
+        return Reflect.apply(target, thisArg, args);
+      },
+    });
+    try {
+      Object.defineProperty(Navigator.prototype, "sendBeacon", {
+        value: wrappedSendBeacon,
+        configurable: true,
+        writable: true,
+        enumerable: true,
+      });
+    } catch {
+      // Ignore.
+    }
+  }
+
+  // --- XMLHttpRequest.prototype (prototype-level only, zero instance own-properties) ---
   const origXhrOpen = XMLHttpRequest.prototype.open;
   const origXhrSend = XMLHttpRequest.prototype.send;
+  const origXhrAbort = XMLHttpRequest.prototype.abort;
+  const origXhrGetHeader = XMLHttpRequest.prototype.getResponseHeader;
+  const origXhrGetAllHeaders = XMLHttpRequest.prototype.getAllResponseHeaders;
   const origXhrTextDesc = Object.getOwnPropertyDescriptor(
     XMLHttpRequest.prototype,
     "responseText",
@@ -2153,39 +2317,74 @@
     XMLHttpRequest.prototype,
     "response",
   );
+  const origXhrReadyDesc = Object.getOwnPropertyDescriptor(
+    XMLHttpRequest.prototype,
+    "readyState",
+  );
+  const origXhrStatusDesc = Object.getOwnPropertyDescriptor(
+    XMLHttpRequest.prototype,
+    "status",
+  );
+  const origXhrStatusTextDesc = Object.getOwnPropertyDescriptor(
+    XMLHttpRequest.prototype,
+    "statusText",
+  );
+  const origXhrResponseUrlDesc = Object.getOwnPropertyDescriptor(
+    XMLHttpRequest.prototype,
+    "responseURL",
+  );
 
   interface XhrMeta {
     url: string;
     method: string;
+    async: boolean;
+  }
+  interface SyntheticXhrState {
+    url: string;
+    readyState: number;
+    status: number;
+    statusText: string;
+    body: string;
+    contentType: string;
+    aborted: boolean;
   }
   const xhrMeta = new WeakMap<XMLHttpRequest, XhrMeta>();
   const xhrCache = new WeakMap<
     XMLHttpRequest,
     { rawRef: unknown; patchedText?: string; patchedObj?: unknown }
   >();
+  const syntheticXhr = new WeakMap<XMLHttpRequest, SyntheticXhrState>();
 
   if (
+    (isOttJsonHost || isHlsHost) &&
     typeof origXhrOpen === "function" &&
-    !(origXhrOpen as unknown as Record<symbol, unknown>)[SYM_XHR_OPEN]
+    typeof origXhrSend === "function"
   ) {
-    const wrappedOpen = function (
-      this: XMLHttpRequest,
-      ...args: unknown[]
-    ): void {
-      try {
-        xhrCache.delete(this);
-        delete (this as unknown as Record<string, unknown>).responseText;
-        delete (this as unknown as Record<string, unknown>).response;
-        const method = String(args[0] ?? "GET").toUpperCase();
-        const rawUrl = String(args[1] ?? "");
-        const absUrl = isIgnoredScheme(rawUrl) ? rawUrl : toAbsUrl(rawUrl);
-        xhrMeta.set(this, { method, url: absUrl });
-      } catch {
-        // Ignore.
-      }
-      Reflect.apply(origXhrOpen, this, args);
-    };
-    defineHidden(wrappedOpen, SYM_XHR_OPEN, true);
+    const wrappedOpen = cloakProxy(origXhrOpen, {
+      apply(target, thisArg: XMLHttpRequest, args: unknown[]): void {
+        try {
+          xhrCache.delete(thisArg);
+          syntheticXhr.delete(thisArg);
+          const method = String(args[0] ?? "GET").toUpperCase();
+          const rawUrl = String(args[1] ?? "");
+          const asyncFlag = args[2] !== false;
+          const absUrl = isIgnoredScheme(rawUrl) ? rawUrl : toAbsUrl(rawUrl);
+          if (!isIgnoredScheme(absUrl) && !isMediaOrDrmUrl(absUrl)) {
+            const lowerUrl = absUrl.toLowerCase();
+            if (shouldInspectTextUrl(absUrl) || isShortCircuitAdEndpoint(lowerUrl)) {
+              xhrMeta.set(thisArg, { method, url: absUrl, async: asyncFlag });
+            } else {
+              xhrMeta.delete(thisArg);
+            }
+          } else {
+            xhrMeta.delete(thisArg);
+          }
+        } catch {
+          // Ignore.
+        }
+        Reflect.apply(target, thisArg, args);
+      },
+    });
     try {
       Object.defineProperty(XMLHttpRequest.prototype, "open", {
         value: wrappedOpen,
@@ -2196,115 +2395,71 @@
     } catch {
       // Ignore.
     }
-  }
 
-  if (
-    typeof origXhrSend === "function" &&
-    !(origXhrSend as unknown as Record<symbol, unknown>)[SYM_XHR_SEND]
-  ) {
-    const wrappedSend = function (
-      this: XMLHttpRequest,
-      ...args: Parameters<typeof XMLHttpRequest.prototype.send>
-    ): void {
-      const meta = xhrMeta.get(this);
-      if (
-        meta &&
-        !isIgnoredScheme(meta.url) &&
-        !isMediaOrDrmUrl(meta.url) &&
-        shouldInspectTextUrl(meta.url)
-      ) {
-        const installGetters = () => {
-          try {
-            const readLiveText = (): string => {
-              const desc =
-                Object.getOwnPropertyDescriptor(
-                  XMLHttpRequest.prototype,
-                  "responseText",
-                ) ?? origXhrTextDesc;
-              return desc?.get ? String(Reflect.apply(desc.get, this, [])) : "";
+    const wrappedSend = cloakProxy(origXhrSend, {
+      apply(
+        target,
+        thisArg: XMLHttpRequest,
+        args: Parameters<typeof XMLHttpRequest.prototype.send>,
+      ): void {
+        const meta = xhrMeta.get(thisArg);
+        if (meta) {
+          const shortKind = isShortCircuitAdEndpoint(meta.url.toLowerCase());
+          if (shortKind) {
+            const body =
+              shortKind === "plex"
+                ? EMPTY_PLEX_ADS
+                : shortKind === "vast"
+                  ? EMPTY_VAST
+                  : "{}";
+            const contentType =
+              shortKind === "vast" ? "application/xml" : "application/json";
+            const syn: SyntheticXhrState = {
+              url: meta.url,
+              readyState: meta.async ? 1 : 4,
+              status: meta.async ? 0 : 200,
+              statusText: meta.async ? "" : "OK",
+              body,
+              contentType,
+              aborted: false,
             };
-            const readLiveResp = (): unknown => {
-              const desc =
-                Object.getOwnPropertyDescriptor(
-                  XMLHttpRequest.prototype,
-                  "response",
-                ) ?? origXhrRespDesc;
-              return desc?.get ? Reflect.apply(desc.get, this, []) : undefined;
+            syntheticXhr.set(thisArg, syn);
+            const complete = () => {
+              if (syn.aborted || syntheticXhr.get(thisArg) !== syn) return;
+              syn.readyState = 4;
+              syn.status = 200;
+              syn.statusText = "OK";
+              try {
+                thisArg.dispatchEvent(new Event("readystatechange"));
+                thisArg.dispatchEvent(
+                  new ProgressEvent("load", {
+                    lengthComputable: true,
+                    loaded: body.length,
+                    total: body.length,
+                  }),
+                );
+                thisArg.dispatchEvent(
+                  new ProgressEvent("loadend", {
+                    lengthComputable: true,
+                    loaded: body.length,
+                    total: body.length,
+                  }),
+                );
+              } catch {
+                // Ignore listener error.
+              }
             };
-
-            Object.defineProperty(this, "responseText", {
-              configurable: true,
-              enumerable: true,
-              get: (): string => {
-                const url = xhrMeta.get(this)?.url ?? "";
-                const raw = readLiveText();
-                if (this.readyState !== 4 || !url) return raw;
-                const cached = xhrCache.get(this);
-                if (cached && cached.rawRef === raw && cached.patchedText !== undefined) {
-                  return cached.patchedText;
-                }
-                if (this.status < 200 || this.status >= 300) {
-                  if (url.toLowerCase().includes("clients.plex.tv/api/v2/ads")) {
-                    return EMPTY_PLEX_ADS;
-                  }
-                  return raw;
-                }
-                const patched = transformTextSync(url, raw);
-                xhrCache.set(this, { rawRef: raw, patchedText: patched });
-                return patched;
-              },
-            });
-
-            Object.defineProperty(this, "response", {
-              configurable: true,
-              enumerable: true,
-              get: (): unknown => {
-                const url = xhrMeta.get(this)?.url ?? "";
-                const raw = readLiveResp();
-                if (this.readyState !== 4 || !url) return raw;
-                const rType = this.responseType;
-                if (rType === "" || rType === "text") {
-                  if (typeof raw !== "string") return raw;
-                  const cached = xhrCache.get(this);
-                  if (cached && cached.rawRef === raw && cached.patchedText !== undefined) {
-                    return cached.patchedText;
-                  }
-                  if (this.status < 200 || this.status >= 300) {
-                    if (url.toLowerCase().includes("clients.plex.tv/api/v2/ads")) {
-                      return EMPTY_PLEX_ADS;
-                    }
-                    return raw;
-                  }
-                  const patched = transformTextSync(url, raw);
-                  xhrCache.set(this, { rawRef: raw, patchedText: patched });
-                  return patched;
-                }
-                if (rType === "json") {
-                  if (raw === null || typeof raw !== "object") return raw;
-                  const cached = xhrCache.get(this);
-                  if (cached && cached.rawRef === raw && cached.patchedObj !== undefined) {
-                    return cached.patchedObj;
-                  }
-                  try {
-                    prunePlatformJson(raw, url);
-                  } catch {
-                    // Ignore.
-                  }
-                  xhrCache.set(this, { rawRef: raw, patchedObj: raw });
-                  return raw;
-                }
-                return raw;
-              },
-            });
-          } catch {
-            // Leave native getters intact if instance is sealed.
+            if (meta.async) {
+              queueMicrotask(complete);
+            } else {
+              complete();
+            }
+            return;
           }
-        };
-        installGetters();
-      }
-      Reflect.apply(origXhrSend, this, args);
-    };
-    defineHidden(wrappedSend, SYM_XHR_SEND, true);
+        }
+        Reflect.apply(target, thisArg, args);
+      },
+    });
     try {
       Object.defineProperty(XMLHttpRequest.prototype, "send", {
         value: wrappedSend,
@@ -2315,17 +2470,253 @@
     } catch {
       // Ignore.
     }
+
+    if (typeof origXhrAbort === "function") {
+      try {
+        Object.defineProperty(XMLHttpRequest.prototype, "abort", {
+          value: cloakProxy(origXhrAbort, {
+            apply(target, thisArg: XMLHttpRequest, args: []) {
+              const syn = syntheticXhr.get(thisArg);
+              if (syn) {
+                syn.aborted = true;
+                syntheticXhr.delete(thisArg);
+              }
+              return Reflect.apply(target, thisArg, args);
+            },
+          }),
+          configurable: true,
+          writable: true,
+          enumerable: true,
+        });
+      } catch {
+        // Ignore.
+      }
+    }
+
+    if (origXhrReadyDesc?.get) {
+      const origGet = origXhrReadyDesc.get;
+      try {
+        Object.defineProperty(XMLHttpRequest.prototype, "readyState", {
+          ...origXhrReadyDesc,
+          get: cloakProxy(origGet, {
+            apply(target, thisArg: XMLHttpRequest, args: []): number {
+              const syn = syntheticXhr.get(thisArg);
+              if (syn) return syn.readyState;
+              return Reflect.apply(target, thisArg, args) as number;
+            },
+          }),
+        });
+      } catch {
+        // Ignore.
+      }
+    }
+
+    if (origXhrStatusDesc?.get) {
+      const origGet = origXhrStatusDesc.get;
+      try {
+        Object.defineProperty(XMLHttpRequest.prototype, "status", {
+          ...origXhrStatusDesc,
+          get: cloakProxy(origGet, {
+            apply(target, thisArg: XMLHttpRequest, args: []): number {
+              const syn = syntheticXhr.get(thisArg);
+              if (syn) return syn.status;
+              return Reflect.apply(target, thisArg, args) as number;
+            },
+          }),
+        });
+      } catch {
+        // Ignore.
+      }
+    }
+
+    if (origXhrStatusTextDesc?.get) {
+      const origGet = origXhrStatusTextDesc.get;
+      try {
+        Object.defineProperty(XMLHttpRequest.prototype, "statusText", {
+          ...origXhrStatusTextDesc,
+          get: cloakProxy(origGet, {
+            apply(target, thisArg: XMLHttpRequest, args: []): string {
+              const syn = syntheticXhr.get(thisArg);
+              if (syn) return syn.statusText;
+              return Reflect.apply(target, thisArg, args) as string;
+            },
+          }),
+        });
+      } catch {
+        // Ignore.
+      }
+    }
+
+    if (origXhrResponseUrlDesc?.get) {
+      const origGet = origXhrResponseUrlDesc.get;
+      try {
+        Object.defineProperty(XMLHttpRequest.prototype, "responseURL", {
+          ...origXhrResponseUrlDesc,
+          get: cloakProxy(origGet, {
+            apply(target, thisArg: XMLHttpRequest, args: []): string {
+              const syn = syntheticXhr.get(thisArg);
+              if (syn) return syn.url;
+              return Reflect.apply(target, thisArg, args) as string;
+            },
+          }),
+        });
+      } catch {
+        // Ignore.
+      }
+    }
+
+    if (typeof origXhrGetHeader === "function") {
+      try {
+        Object.defineProperty(XMLHttpRequest.prototype, "getResponseHeader", {
+          value: cloakProxy(origXhrGetHeader, {
+            apply(target, thisArg: XMLHttpRequest, args: [string]): string | null {
+              const syn = syntheticXhr.get(thisArg);
+              if (syn) {
+                const name = String(args[0] ?? "").toLowerCase();
+                if (name === "content-type") return syn.contentType;
+                if (name === "content-length") return String(syn.body.length);
+                return null;
+              }
+              return Reflect.apply(target, thisArg, args) as string | null;
+            },
+          }),
+          configurable: true,
+          writable: true,
+          enumerable: true,
+        });
+      } catch {
+        // Ignore.
+      }
+    }
+
+    if (typeof origXhrGetAllHeaders === "function") {
+      try {
+        Object.defineProperty(XMLHttpRequest.prototype, "getAllResponseHeaders", {
+          value: cloakProxy(origXhrGetAllHeaders, {
+            apply(target, thisArg: XMLHttpRequest, args: []): string {
+              const syn = syntheticXhr.get(thisArg);
+              if (syn) {
+                return `content-type: ${syn.contentType}\r\ncontent-length: ${syn.body.length}\r\n`;
+              }
+              return Reflect.apply(target, thisArg, args) as string;
+            },
+          }),
+          configurable: true,
+          writable: true,
+          enumerable: true,
+        });
+      } catch {
+        // Ignore.
+      }
+    }
+
+    if (origXhrTextDesc?.get) {
+      const origGet = origXhrTextDesc.get;
+      try {
+        Object.defineProperty(XMLHttpRequest.prototype, "responseText", {
+          ...origXhrTextDesc,
+          get: cloakProxy(origGet, {
+            apply(target, thisArg: XMLHttpRequest, args: []): string {
+              const syn = syntheticXhr.get(thisArg);
+              if (syn) return syn.readyState === 4 ? syn.body : "";
+              const url = xhrMeta.get(thisArg)?.url;
+              if (!url) return Reflect.apply(target, thisArg, args) as string;
+              const raw = String(Reflect.apply(target, thisArg, args) ?? "");
+              if (thisArg.readyState !== 4) return raw;
+              const cached = xhrCache.get(thisArg);
+              if (cached && cached.rawRef === raw && cached.patchedText !== undefined) {
+                return cached.patchedText;
+              }
+              if (thisArg.status < 200 || thisArg.status >= 300) {
+                if (url.toLowerCase().includes("clients.plex.tv/api/v2/ads")) {
+                  return EMPTY_PLEX_ADS;
+                }
+                return raw;
+              }
+              const patched = transformTextSync(url, raw);
+              xhrCache.set(thisArg, { rawRef: raw, patchedText: patched });
+              return patched;
+            },
+          }),
+        });
+      } catch {
+        // Ignore.
+      }
+    }
+
+    if (origXhrRespDesc?.get) {
+      const origGet = origXhrRespDesc.get;
+      try {
+        Object.defineProperty(XMLHttpRequest.prototype, "response", {
+          ...origXhrRespDesc,
+          get: cloakProxy(origGet, {
+            apply(target, thisArg: XMLHttpRequest, args: []): unknown {
+              const syn = syntheticXhr.get(thisArg);
+              if (syn) {
+                if (syn.readyState !== 4) return thisArg.responseType === "" || thisArg.responseType === "text" ? "" : null;
+                if (thisArg.responseType === "json") {
+                  try {
+                    return origJsonParse(syn.body);
+                  } catch {
+                    return null;
+                  }
+                }
+                return syn.body;
+              }
+              const url = xhrMeta.get(thisArg)?.url;
+              if (!url) return Reflect.apply(target, thisArg, args);
+              const raw: unknown = Reflect.apply(target, thisArg, args);
+              if (thisArg.readyState !== 4) return raw;
+              const rType = thisArg.responseType;
+              if (rType === "" || rType === "text") {
+                if (typeof raw !== "string") return raw;
+                const cached = xhrCache.get(thisArg);
+                if (cached && cached.rawRef === raw && cached.patchedText !== undefined) {
+                  return cached.patchedText;
+                }
+                if (thisArg.status < 200 || thisArg.status >= 300) {
+                  if (url.toLowerCase().includes("clients.plex.tv/api/v2/ads")) {
+                    return EMPTY_PLEX_ADS;
+                  }
+                  return raw;
+                }
+                const patched = transformTextSync(url, raw);
+                xhrCache.set(thisArg, { rawRef: raw, patchedText: patched });
+                return patched;
+              }
+              if (rType === "json") {
+                if (raw === null || typeof raw !== "object") return raw;
+                const cached = xhrCache.get(thisArg);
+                if (cached && cached.rawRef === raw && cached.patchedObj !== undefined) {
+                  return cached.patchedObj;
+                }
+                try {
+                  prunePlatformJson(raw, url);
+                } catch {
+                  // Ignore.
+                }
+                xhrCache.set(thisArg, { rawRef: raw, patchedObj: raw });
+                return raw;
+              }
+              return raw;
+            },
+          }),
+        });
+      } catch {
+        // Ignore.
+      }
+    }
   }
 
   // --- YouTube ytInitialPlayerResponse & ytInitialData Chained Accessors ---
+  const wrappedYtAccessors = new WeakSet<Function>();
   function wrapYouTubeGlobal(
     key: "ytInitialPlayerResponse" | "ytInitialData",
-    sym: symbol,
   ): void {
     try {
       const desc = Object.getOwnPropertyDescriptor(globalThis, key);
       if (desc && desc.configurable === false) return;
-      if (desc?.get && (desc.get as unknown as Record<symbol, unknown>)[sym]) {
+      if (desc?.get && wrappedYtAccessors.has(desc.get)) {
         return;
       }
 
@@ -2369,8 +2760,8 @@
           stored = nextVal;
         }
       };
-      defineHidden(getter, sym, true);
-      defineHidden(setter, sym, true);
+      wrappedYtAccessors.add(getter);
+      wrappedYtAccessors.add(setter);
 
       Object.defineProperty(globalThis, key, {
         configurable: true,
@@ -2384,17 +2775,13 @@
   }
 
   if (isYouTube) {
-    wrapYouTubeGlobal("ytInitialPlayerResponse", SYM_YT_PLAYER);
-    wrapYouTubeGlobal("ytInitialData", SYM_YT_DATA);
+    wrapYouTubeGlobal("ytInitialPlayerResponse");
+    wrapYouTubeGlobal("ytInitialData");
   }
 
   // --- Streaming Worker Hook (Twitch + HLS/DASH OTT hosts, TrustedScriptURL-safe) ---
   const OrigWorker = globalThis.Worker;
-  if (
-    isHlsHost &&
-    typeof OrigWorker === "function" &&
-    !(OrigWorker as unknown as Record<symbol, unknown>)[SYM_WORKER]
-  ) {
+  if (isHlsHost && typeof OrigWorker === "function") {
     function patchManifestString(val: string): string {
       if (isTwitch && val.includes("#EXTM3U")) {
         if (val.includes("#EXT-X-STREAM-INF:")) {
@@ -2431,161 +2818,152 @@
       return data;
     }
 
-    const WrappedWorker = function (
-      this: unknown,
-      scriptURL: string | URL,
-      options?: WorkerOptions,
-    ): Worker {
-      const args: [string | URL] | [string | URL, WorkerOptions] =
-        options !== undefined ? [scriptURL, options] : [scriptURL];
-      const target = new.target || WrappedWorker;
-      let urlStr = "";
-      try {
-        urlStr = String(scriptURL);
-      } catch {
-        // Ignore stringify error on exotic objects.
-      }
-      if (isIgnoredScheme(urlStr) && !urlStr.startsWith("blob:")) {
-        return Reflect.construct(OrigWorker, args, target);
-      }
-
-      let worker: Worker;
-      try {
-        worker = Reflect.construct(OrigWorker, args, target);
-      } catch {
-        // Fallback to direct native Worker construction if SecurityError / construct nuance occurs.
-        return options !== undefined
-          ? new OrigWorker(scriptURL, options)
-          : new OrigWorker(scriptURL);
-      }
-
-      if (urlStr.startsWith("blob:")) {
+    const WrappedWorker = cloakProxy(OrigWorker, {
+      construct(target, rawArgs: [string | URL, WorkerOptions?], newTarget): Worker {
+        const scriptURL = rawArgs[0];
+        const options = rawArgs[1];
+        const args: [string | URL] | [string | URL, WorkerOptions] =
+          options !== undefined ? [scriptURL, options] : [scriptURL];
+        const effectiveTarget = newTarget === WrappedWorker ? target : newTarget;
+        let urlStr = "";
         try {
-          const origPost = worker.postMessage.bind(worker);
-          Object.defineProperty(worker, "postMessage", {
-            configurable: true,
-            enumerable: true,
-            writable: true,
-            value: (message: unknown, transfer?: Transferable[]) => {
-              let payload = message;
-              try {
-                payload = inspectWorkerPlaylistMessage(message);
-              } catch {
-                // Keep original message on frozen/non-writable objects.
-              }
-              return transfer !== undefined
-                ? origPost(payload, transfer)
-                : origPost(payload);
-            },
-          });
-
-          const origAdd = worker.addEventListener.bind(worker);
-          const origRemove = worker.removeEventListener.bind(worker);
-          const listenerMap = new WeakMap<
-            EventListenerOrEventListenerObject,
-            EventListener
-          >();
-
-          const makeWrappedListener = (
-            listener: EventListenerOrEventListenerObject,
-          ): EventListener => {
-            const existing = listenerMap.get(listener);
-            if (existing) return existing;
-            const wrapped: EventListener = (ev: Event) => {
-              const me = ev as MessageEvent;
-              let forwardEv: Event = ev;
-              try {
-                const patched = inspectWorkerPlaylistMessage(me.data);
-                if (patched !== me.data) {
-                  forwardEv = new MessageEvent("message", {
-                    data: patched,
-                    origin: me.origin,
-                    lastEventId: me.lastEventId,
-                    source: me.source,
-                    ports: [...me.ports],
-                  });
-                }
-              } catch {
-                // Ignore.
-              }
-              if (typeof listener === "function") {
-                listener.call(worker, forwardEv);
-              } else if (typeof listener.handleEvent === "function") {
-                listener.handleEvent(forwardEv);
-              }
-            };
-            listenerMap.set(listener, wrapped);
-            return wrapped;
-          };
-
-          Object.defineProperty(worker, "addEventListener", {
-            configurable: true,
-            enumerable: true,
-            writable: true,
-            value: (
-              type: string,
-              listener: EventListenerOrEventListenerObject | null,
-              opts?: boolean | AddEventListenerOptions,
-            ) => {
-              if (!listener) return;
-              if (type === "message") {
-                return origAdd(type, makeWrappedListener(listener), opts);
-              }
-              return origAdd(type, listener, opts);
-            },
-          });
-
-          Object.defineProperty(worker, "removeEventListener", {
-            configurable: true,
-            enumerable: true,
-            writable: true,
-            value: (
-              type: string,
-              listener: EventListenerOrEventListenerObject | null,
-              opts?: boolean | EventListenerOptions,
-            ) => {
-              if (!listener) return;
-              if (type === "message") {
-                return origRemove(type, listenerMap.get(listener) ?? listener, opts);
-              }
-              return origRemove(type, listener, opts);
-            },
-          });
-
-          let onMessageHandler: ((this: Worker, ev: MessageEvent) => unknown) | null = null;
-          let wrappedOnMessage: EventListener | null = null;
-          Object.defineProperty(worker, "onmessage", {
-            configurable: true,
-            enumerable: true,
-            get: () => onMessageHandler,
-            set: (fn: ((this: Worker, ev: MessageEvent) => unknown) | null) => {
-              if (wrappedOnMessage) {
-                origRemove("message", wrappedOnMessage);
-                wrappedOnMessage = null;
-              }
-              onMessageHandler = typeof fn === "function" ? fn : null;
-              if (onMessageHandler) {
-                wrappedOnMessage = makeWrappedListener(
-                  onMessageHandler as unknown as EventListener,
-                );
-                origAdd("message", wrappedOnMessage);
-              }
-            },
-          });
+          urlStr = String(scriptURL);
         } catch {
-          // Ignore if worker instance cannot be augmented.
+          // Ignore stringify error on exotic objects.
         }
-      }
-      return worker;
-    } as unknown as typeof Worker;
+        if (isIgnoredScheme(urlStr) && !urlStr.startsWith("blob:")) {
+          return Reflect.construct(target, args, effectiveTarget);
+        }
 
-    WrappedWorker.prototype = OrigWorker.prototype;
-    try {
-      Object.setPrototypeOf(WrappedWorker, OrigWorker);
-    } catch {
-      // Ignore.
-    }
-    defineHidden(WrappedWorker, SYM_WORKER, true);
+        let worker: Worker;
+        try {
+          worker = Reflect.construct(target, args, effectiveTarget);
+        } catch {
+          return options !== undefined
+            ? new target(scriptURL, options)
+            : new target(scriptURL);
+        }
+
+        if (urlStr.startsWith("blob:")) {
+          try {
+            const origPost = worker.postMessage.bind(worker);
+            Object.defineProperty(worker, "postMessage", {
+              configurable: true,
+              enumerable: true,
+              writable: true,
+              value: (message: unknown, transfer?: Transferable[]) => {
+                let payload = message;
+                try {
+                  payload = inspectWorkerPlaylistMessage(message);
+                } catch {
+                  // Keep original message on frozen/non-writable objects.
+                }
+                return transfer !== undefined
+                  ? origPost(payload, transfer)
+                  : origPost(payload);
+              },
+            });
+
+            const origAdd = worker.addEventListener.bind(worker);
+            const origRemove = worker.removeEventListener.bind(worker);
+            const listenerMap = new WeakMap<
+              EventListenerOrEventListenerObject,
+              EventListener
+            >();
+
+            const makeWrappedListener = (
+              listener: EventListenerOrEventListenerObject,
+            ): EventListener => {
+              const existing = listenerMap.get(listener);
+              if (existing) return existing;
+              const wrapped: EventListener = (ev: Event) => {
+                const me = ev as MessageEvent;
+                let forwardEv: Event = ev;
+                try {
+                  const patched = inspectWorkerPlaylistMessage(me.data);
+                  if (patched !== me.data) {
+                    forwardEv = new MessageEvent("message", {
+                      data: patched,
+                      origin: me.origin,
+                      lastEventId: me.lastEventId,
+                      source: me.source,
+                      ports: [...me.ports],
+                    });
+                  }
+                } catch {
+                  // Ignore.
+                }
+                if (typeof listener === "function") {
+                  listener.call(worker, forwardEv);
+                } else if (typeof listener.handleEvent === "function") {
+                  listener.handleEvent(forwardEv);
+                }
+              };
+              listenerMap.set(listener, wrapped);
+              return wrapped;
+            };
+
+            Object.defineProperty(worker, "addEventListener", {
+              configurable: true,
+              enumerable: true,
+              writable: true,
+              value: (
+                type: string,
+                listener: EventListenerOrEventListenerObject | null,
+                opts?: boolean | AddEventListenerOptions,
+              ) => {
+                if (!listener) return;
+                if (type === "message") {
+                  return origAdd(type, makeWrappedListener(listener), opts);
+                }
+                return origAdd(type, listener, opts);
+              },
+            });
+
+            Object.defineProperty(worker, "removeEventListener", {
+              configurable: true,
+              enumerable: true,
+              writable: true,
+              value: (
+                type: string,
+                listener: EventListenerOrEventListenerObject | null,
+                opts?: boolean | EventListenerOptions,
+              ) => {
+                if (!listener) return;
+                if (type === "message") {
+                  return origRemove(type, listenerMap.get(listener) ?? listener, opts);
+                }
+                return origRemove(type, listener, opts);
+              },
+            });
+
+            let onMessageHandler: ((this: Worker, ev: MessageEvent) => unknown) | null = null;
+            let wrappedOnMessage: EventListener | null = null;
+            Object.defineProperty(worker, "onmessage", {
+              configurable: true,
+              enumerable: true,
+              get: () => onMessageHandler,
+              set: (fn: ((this: Worker, ev: MessageEvent) => unknown) | null) => {
+                if (wrappedOnMessage) {
+                  origRemove("message", wrappedOnMessage);
+                  wrappedOnMessage = null;
+                }
+                onMessageHandler = typeof fn === "function" ? fn : null;
+                if (onMessageHandler) {
+                  wrappedOnMessage = makeWrappedListener(
+                    onMessageHandler as unknown as EventListener,
+                  );
+                  origAdd("message", wrappedOnMessage);
+                }
+              },
+            });
+          } catch {
+            // Ignore if worker instance cannot be augmented.
+          }
+        }
+        return worker;
+      },
+    });
     try {
       Object.defineProperty(globalThis, "Worker", {
         value: WrappedWorker,
@@ -2670,70 +3048,52 @@
   }
 
   const origWindowOpen = globalThis.open;
-  if (
-    typeof origWindowOpen === "function" &&
-    !(origWindowOpen as unknown as Record<symbol, unknown>)[SYM_OPEN]
-  ) {
-    const wrappedOpen: typeof globalThis.open = function (
-      this: unknown,
-      url?: string | URL,
-      target?: string,
-      features?: string,
-    ): WindowProxy | null {
-      try {
-        const raw = url !== undefined ? String(url) : "";
-        if (
-          raw.startsWith("chrome-extension://") ||
-          raw.startsWith("edge-extension://") ||
-          raw.startsWith("moz-extension://")
-        ) {
-          return Reflect.apply(origWindowOpen, this ?? globalThis, [
-            url,
-            target,
-            features,
-          ]);
+  if (typeof origWindowOpen === "function") {
+    const wrappedOpen = cloakProxy(origWindowOpen, {
+      apply(
+        targetFn,
+        thisArg: unknown,
+        args: [url?: string | URL, target?: string, features?: string],
+      ): WindowProxy | null {
+        const [url, target, features] = args;
+        try {
+          const raw = url !== undefined ? String(url) : "";
+          if (
+            raw.startsWith("chrome-extension://") ||
+            raw.startsWith("edge-extension://") ||
+            raw.startsWith("moz-extension://")
+          ) {
+            return Reflect.apply(targetFn, thisArg ?? globalThis, args);
+          }
+          const active = Boolean(navigator.userActivation?.isActive);
+          if (!raw || raw === "about:blank") {
+            if (!active || hasPopunderFeatures(features)) return null;
+            return Reflect.apply(targetFn, thisArg ?? globalThis, args);
+          }
+          const parsed = new URL(raw, globalThis.location.href);
+          const destHost = parsed.hostname.toLowerCase();
+          if (matchesDomainList(destHost, AUTH_PAYMENT_DOMAINS)) {
+            return Reflect.apply(targetFn, thisArg ?? globalThis, args);
+          }
+          if (matchesDomainList(destHost, POPUNDER_AD_DOMAINS)) {
+            return null;
+          }
+          const sameSite =
+            destHost === HOST ||
+            destHost.endsWith("." + HOST) ||
+            HOST.endsWith("." + destHost) ||
+            (HOST.split(".").length >= 2 &&
+              destHost.split(".").slice(-2).join(".") ===
+                HOST.split(".").slice(-2).join("."));
+          if (!sameSite && (!active || hasPopunderFeatures(features))) {
+            return null;
+          }
+        } catch {
+          // Fall through to native open on unparseable/benign edge cases.
         }
-        const active = Boolean(navigator.userActivation?.isActive);
-        if (!raw || raw === "about:blank") {
-          if (!active || hasPopunderFeatures(features)) return null;
-          return Reflect.apply(origWindowOpen, this ?? globalThis, [
-            url,
-            target,
-            features,
-          ]);
-        }
-        const parsed = new URL(raw, globalThis.location.href);
-        const destHost = parsed.hostname.toLowerCase();
-        if (matchesDomainList(destHost, AUTH_PAYMENT_DOMAINS)) {
-          return Reflect.apply(origWindowOpen, this ?? globalThis, [
-            url,
-            target,
-            features,
-          ]);
-        }
-        if (matchesDomainList(destHost, POPUNDER_AD_DOMAINS)) {
-          return null;
-        }
-        const sameSite =
-          destHost === HOST ||
-          destHost.endsWith("." + HOST) ||
-          HOST.endsWith("." + destHost) ||
-          (HOST.split(".").length >= 2 &&
-            destHost.split(".").slice(-2).join(".") ===
-              HOST.split(".").slice(-2).join("."));
-        if (!sameSite && (!active || hasPopunderFeatures(features))) {
-          return null;
-        }
-      } catch {
-        // Fall through to native open on unparseable/benign edge cases.
-      }
-      return Reflect.apply(origWindowOpen, this ?? globalThis, [
-        url,
-        target,
-        features,
-      ]);
-    };
-    defineHidden(wrappedOpen, SYM_OPEN, true);
+        return Reflect.apply(targetFn, thisArg ?? globalThis, args);
+      },
+    });
     try {
       Object.defineProperty(globalThis, "open", {
         value: wrappedOpen,
@@ -2795,7 +3155,7 @@
           saved = {
             muted: video.muted,
             playbackRate:
-              video.playbackRate > 0 && video.playbackRate <= 4
+              video.playbackRate > 0 && video.playbackRate < 4
                 ? video.playbackRate
                 : 1,
             seekedKey: "",
@@ -2814,10 +3174,9 @@
             video.currentTime < video.duration - 0.3
           ) {
             const seekEnd = video.seekable.end(video.seekable.length - 1);
-            const target = Math.min(video.duration - 0.1, seekEnd);
-            if (target > video.currentTime + 0.15) {
+            if (seekEnd >= video.duration - 0.5 && video.duration - 0.1 > video.currentTime + 0.15) {
               saved.seekedKey = key;
-              video.currentTime = target;
+              video.currentTime = video.duration - 0.1;
             }
           }
         } catch {
@@ -2980,13 +3339,14 @@
         ottSavedState.set(video, {
           muted: video.muted,
           playbackRate:
-            video.playbackRate > 0 && video.playbackRate <= 4
+            video.playbackRate > 0 && video.playbackRate < 4
               ? video.playbackRate
               : 1,
         });
       }
       try {
         if (!video.muted) video.muted = true;
+        // Only seek/speed-up standalone ad <video> elements so live/MSE DVR players never stall.
         if (
           standaloneAd &&
           isFiniteShortAd &&
@@ -2995,15 +3355,13 @@
           video.currentTime < video.duration - 0.3
         ) {
           const seekEnd = video.seekable.end(video.seekable.length - 1);
-          const target = Math.min(video.duration - 0.1, seekEnd);
-          if (target > video.currentTime + 0.15) {
-            video.currentTime = target;
+          if (seekEnd >= video.duration - 0.5 && video.duration - 0.1 > video.currentTime + 0.15) {
+            video.currentTime = video.duration - 0.1;
           }
         }
-        if (!isAppleTv && !video.srcObject && isFiniteShortAd) {
-          const targetRate = standaloneAd ? 8 : 4;
+        if (standaloneAd && !isAppleTv && !video.srcObject && isFiniteShortAd) {
           try {
-            if (video.playbackRate < targetRate) video.playbackRate = targetRate;
+            if (video.playbackRate < 8) video.playbackRate = 8;
           } catch {
             try {
               if (video.playbackRate < 4) video.playbackRate = 4;
@@ -3017,11 +3375,17 @@
       }
     }
 
-    function sweepOttVideo(video: HTMLVideoElement): void {
+    let lastOverlaySweep = 0;
+    function sweepOttVideo(video: HTMLVideoElement, fromTimeUpdate = false): void {
       const standaloneAd =
         Boolean(video.closest(ottAdOverlaySelector)) ||
         isAdCreativeSegmentUrl(video.currentSrc || video.src || "");
       if (!standaloneAd && document.hidden) return;
+      if (fromTimeUpdate && !standaloneAd && !ottSavedState.has(video)) {
+        const now = Date.now();
+        if (now - lastOverlaySweep < 500) return;
+        lastOverlaySweep = now;
+      }
       const adUiActive = standaloneAd || hasVisibleAdOverlay();
       if (adUiActive) {
         accelerateOttVideo(video, standaloneAd);
@@ -3032,7 +3396,7 @@
 
     const onOttVideoEvent = (ev: Event) => {
       if (!(ev.target instanceof HTMLVideoElement)) return;
-      sweepOttVideo(ev.target);
+      sweepOttVideo(ev.target, ev.type === "timeupdate");
     };
     document.addEventListener("timeupdate", onOttVideoEvent, true);
     document.addEventListener("loadeddata", onOttVideoEvent, true);

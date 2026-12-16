@@ -29,6 +29,7 @@ const protectedPatterns = [
     /vjs-text-track-display/,
     /player-settings-button/,
     /^\.(?:overlay|popup|modal|banner|promo)$/,
+    /^div\[data-testid=["']?bbtype-video["']?\]$/i,
     /\[(?:class|id)\*=["']?(?:sponsor|popup|modal|overlay|banner|promo|dialog)["']?\]/i,
 ];
 function isProtectedSelector(selector) {

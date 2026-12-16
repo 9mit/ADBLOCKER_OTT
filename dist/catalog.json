@@ -15,7 +15,7 @@
   "counts": {
     "easylist": 3782,
     "easyprivacy": 9245,
-    "ott-video": 88
+    "ott-video": 87
   },
   "projection": {
     "easylist": {
@@ -41,10 +41,10 @@
       "regexCount": 6
     },
     "ott-video": {
-      "total": 88,
-      "block": 55,
-      "allow": 20,
-      "redirect": 13,
+      "total": 87,
+      "block": 47,
+      "allow": 23,
+      "redirect": 17,
       "regexCount": 4,
       "duplicates": 0
     }

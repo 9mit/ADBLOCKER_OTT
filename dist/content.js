@@ -5,7 +5,7 @@
     if (isolated.adblockerDocument === document)
         return;
     isolated.adblockerDocument = document;
-    let sheet, generation = 0;
+    let appliedCss = [], generation = 0;
     const suspended = new Set();
     let selectors = [];
     let checks = 0;
@@ -52,6 +52,7 @@
     let skipTimer;
     let skipDomListener;
     let offeredButton;
+    let lastOttSkipPoll = 0;
     const youtubeSkipSelectors = "button.ytp-skip-ad-button,button.ytp-ad-skip-button-modern,button.ytp-ad-skip-button,.ytp-ad-skip-button-container button";
     const ottSkipSelectors = [
         youtubeSkipSelectors,
@@ -113,13 +114,20 @@
             !(event.target instanceof HTMLVideoElement))
             return;
         const player = event.target.closest("#movie_player");
-        if (player &&
-            !player.classList.contains("ad-showing") &&
-            !player.classList.contains("ad-interrupting")) {
-            offeredButton = undefined;
+        if (player) {
+            if (!player.classList.contains("ad-showing") &&
+                !player.classList.contains("ad-interrupting")) {
+                offeredButton = undefined;
+                return;
+            }
+            tryClickSkip(player, youtubeSkipSelectors);
             return;
         }
-        tryClickSkip(player ?? document, player ? youtubeSkipSelectors : ottSkipSelectors);
+        const now = Date.now();
+        if (now - lastOttSkipPoll < 500)
+            return;
+        lastOttSkipPoll = now;
+        tryClickSkip(document, ottSkipSelectors);
     }
     function attachSkipObserver() {
         if (!skipEnabled || skipObserver || !document.body)
@@ -164,17 +172,31 @@
             skipObserver?.disconnect();
             skipObserver = undefined;
             offeredButton = undefined;
+            lastOttSkipPoll = 0;
         }
     }
-    function detach() {
-        if (sheet)
-            document.adoptedStyleSheets = document.adoptedStyleSheets.filter((s) => s !== sheet);
+    async function clearAppliedCss() {
+        if (!appliedCss.length)
+            return;
+        const prev = appliedCss;
+        appliedCss = [];
+        try {
+            await chrome.runtime.sendMessage({
+                type: "frameCss",
+                prevCss: prev,
+                selectors: [],
+            });
+        }
+        catch {
+            // Ignore if extension context invalidated.
+        }
     }
     function suspendProtectedSelectors() {
         const uiProtected = Array.from(document.querySelectorAll(protectedQuery));
         const metaProtected = Array.from(document.querySelectorAll(protectedMetaQuery));
         if (!uiProtected.length && !metaProtected.length)
-            return;
+            return false;
+        const before = suspended.size;
         for (const selector of selectors) {
             if (suspended.has(selector))
                 continue;
@@ -188,46 +210,28 @@
                 // Ignore invalid selector.
             }
         }
+        return suspended.size > before;
     }
-    function applySheet() {
-        suspendProtectedSelectors();
+    async function updateCss(expectedGen) {
         const enabled = selectors.filter((selector) => !suspended.has(selector));
-        if (!enabled.length) {
-            sheet = undefined;
+        const prev = appliedCss;
+        if (!prev.length && !enabled.length)
             return;
-        }
-        const nextSheet = new CSSStyleSheet();
-        const valid = enabled.filter((s) => {
-            try {
-                return typeof CSS !== "undefined" && typeof CSS.supports === "function"
-                    ? CSS.supports(`selector(${s})`)
-                    : true;
-            }
-            catch {
-                return false;
-            }
-        });
-        if (valid.length) {
-            try {
-                nextSheet.replaceSync(valid.join(",\n") + "{display:none!important}");
-            }
-            catch {
-                for (const s of valid) {
-                    try {
-                        nextSheet.insertRule(`${s}{display:none!important}`);
-                    }
-                    catch {
-                        // Skip invalid selector without poisoning remaining rules.
-                    }
-                }
+        try {
+            const reply = await chrome.runtime.sendMessage({
+                type: "frameCss",
+                prevCss: prev,
+                selectors: enabled,
+            });
+            if (expectedGen !== generation)
+                return;
+            if (reply?.ok && Array.isArray(reply.value?.appliedCss)) {
+                appliedCss = reply.value.appliedCss;
             }
         }
-        if (!nextSheet.cssRules.length) {
-            sheet = undefined;
-            return;
+        catch {
+            // Ignore transient messaging error.
         }
-        sheet = nextSheet;
-        document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
     }
     const adVideoContainerQuery = 'ytd-ad-slot-renderer,#masthead-ad,#player-ads,ins.adsbygoogle,[id^="div-gpt-ad"],[id^="google_ads_iframe_"]';
     function isActiveVideo(video) {
@@ -257,48 +261,29 @@
     function check() {
         if (document.hidden || !observing)
             return;
-        const prevSuspendedCount = suspended.size;
-        suspendProtectedSelectors();
-        if (suspended.size > prevSuspendedCount && sheet) {
-            detach();
-            applySheet();
-        }
+        const id = generation;
+        let changed = suspendProtectedSelectors();
         const videos = Array.from(document.querySelectorAll("video")).filter(isActiveVideo);
-        if (!videos.length)
-            return;
-        const hiddenVideos = videos.filter(isHidden);
-        if (!hiddenVideos.length)
-            return;
-        if (!sheet || !document.adoptedStyleSheets.includes(sheet))
-            return;
-        const previousSheet = sheet;
-        detach();
-        const restored = [];
-        for (const video of hiddenVideos) {
-            if (!isHidden(video))
-                restored.push(video);
-        }
-        if (restored.length) {
-            for (const selector of selectors) {
-                if (suspended.has(selector))
-                    continue;
-                try {
-                    if (restored.some((video) => !!video.closest(selector) ||
-                        Array.from(document.querySelectorAll(selector)).some((el) => el.contains(video)))) {
-                        suspended.add(selector);
+        if (videos.length && appliedCss.length) {
+            const hiddenVideos = videos.filter(isHidden);
+            if (hiddenVideos.length) {
+                for (const selector of selectors) {
+                    if (suspended.has(selector))
+                        continue;
+                    try {
+                        if (hiddenVideos.some((video) => !!video.closest(selector))) {
+                            suspended.add(selector);
+                            changed = true;
+                        }
+                    }
+                    catch {
+                        // Ignore invalid selector.
                     }
                 }
-                catch {
-                    // Ignore invalid selector.
-                }
             }
-            applySheet();
         }
-        else {
-            document.adoptedStyleSheets = [
-                ...document.adoptedStyleSheets,
-                previousSheet,
-            ];
+        if (changed) {
+            void updateCss(id);
         }
     }
     function schedule() {
@@ -350,22 +335,33 @@
     }
     async function sync() {
         const id = ++generation;
+        const prevCss = appliedCss;
+        appliedCss = [];
         try {
-            const reply = await chrome.runtime.sendMessage({ type: "frame" });
+            const reply = await chrome.runtime.sendMessage({
+                type: "frame",
+                prevCss,
+            });
             if (id !== generation)
                 return;
-            detach();
-            sheet = undefined;
             selectors = [];
             suspended.clear();
             checks = 0;
             const active = reply?.ok === true && Array.isArray(reply.value?.selectors);
+            if (active && reply.value.mainActive === true) {
+                isolated.adblockerMainDocument = document;
+            }
             observe(active);
             enableSkip(active && reply.value.skipOfferedAds === true);
             if (!active || !reply.value.selectors.length)
                 return;
             selectors = reply.value.selectors;
-            applySheet();
+            appliedCss = Array.isArray(reply.value.appliedCss)
+                ? reply.value.appliedCss
+                : [];
+            if (suspendProtectedSelectors()) {
+                void updateCss(id);
+            }
             if (document.querySelector("video")) {
                 schedule();
             }
@@ -378,7 +374,7 @@
         }
         catch {
             if (id === generation) {
-                detach();
+                void clearAppliedCss();
                 observe(false);
                 enableSkip(false);
             }

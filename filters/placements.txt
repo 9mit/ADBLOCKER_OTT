@@ -87,7 +87,7 @@ hotstar.com##[data-testid*="ad-cta" i]
 hotstar.com##[class*="shifu-ad" i]
 hotstar.com##.shifu-ad-container
 hotstar.com##.ad-countdown
-hotstar.com##div[data-testid="bbtype-video"]
+hotstar.com###__next div[data-testid="bbtype-video"]:has(*)
 disneyplus.com##[data-testid="ad-media"]
 disneyplus.com##[data-testid="ad-overlay"]
 disneyplus.com##.ad-countdown

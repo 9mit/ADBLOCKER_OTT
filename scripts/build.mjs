@@ -236,6 +236,15 @@ try {
   if (JSON.stringify(modelHosts) !== JSON.stringify(streamingHosts)) {
     throw Error("src/model.ts STREAMING_HOSTS is out of sync with filters/streaming-hosts.json.");
   }
+  const contentSource = await readFile("src/content.ts", "utf8");
+  const contentMatch = /const STREAMING_HOSTS = (\[[\s\S]*?\]);/.exec(contentSource);
+  if (!contentMatch) throw Error("Could not locate STREAMING_HOSTS in src/content.ts.");
+  const contentHosts = JSON.parse(contentMatch[1].replace(/,\s*]/g, "]"))
+    .map((h) => h.toLowerCase())
+    .sort();
+  if (JSON.stringify(contentHosts) !== JSON.stringify(streamingHosts)) {
+    throw Error("src/content.ts STREAMING_HOSTS is out of sync with filters/streaming-hosts.json.");
+  }
 
   const sources = JSON.parse(await readFile("vendor/sources.json", "utf8"));
   const counts = {};

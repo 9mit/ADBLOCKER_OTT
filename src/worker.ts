@@ -130,10 +130,63 @@ function excludePatterns(hosts: string[]): string[] {
     patterns.push("*://" + h + "/*");
     patterns.push("*://*." + h + "/*");
   }
-  return patterns;
+  return [...new Set(patterns)].sort();
 }
 
-async function registration() {
+let regQueue: Promise<unknown> = Promise.resolve();
+
+function registration(): Promise<{
+  newlyRegisteredMain: boolean;
+  newlyRegisteredIsolated: boolean;
+}> {
+  const task = regQueue.then(runRegistration);
+  regQueue = task.catch(() => {});
+  return task;
+}
+
+async function ensureScriptRegistered(
+  script: chrome.scripting.RegisteredContentScript,
+  exists: boolean,
+): Promise<boolean> {
+  if (exists) {
+    try {
+      await chrome.scripting.updateContentScripts([script]);
+      return false;
+    } catch {
+      try {
+        await chrome.scripting.unregisterContentScripts({ ids: [script.id] });
+      } catch {
+        // Ignore if Chrome already dropped it.
+      }
+      await chrome.scripting.registerContentScripts([script]);
+      return true;
+    }
+  }
+  try {
+    await chrome.scripting.registerContentScripts([script]);
+    return true;
+  } catch (e) {
+    const msg = String(e instanceof Error ? e.message : e);
+    if (/duplicate script id/i.test(msg)) {
+      // Handle Chrome reload/hydration race where ID exists despite getRegisteredContentScripts().
+      try {
+        await chrome.scripting.updateContentScripts([script]);
+        return false;
+      } catch {
+        try {
+          await chrome.scripting.unregisterContentScripts({ ids: [script.id] });
+        } catch {
+          // Ignore.
+        }
+        await chrome.scripting.registerContentScripts([script]);
+        return false;
+      }
+    }
+    throw e;
+  }
+}
+
+async function runRegistration() {
   const access = await contentAccess();
   const wantIsolated =
     access &&
@@ -141,25 +194,22 @@ async function registration() {
     (current.mode === "optimal" || current.mode === "complete");
   const wantMain = access && current.ads && current.ott && current.mode === "complete";
 
-  const legacyIds = ["placements", "stillframe-main", "stillframe-isolated"];
-  try {
-    const legacy = await chrome.scripting.getRegisteredContentScripts({
-      ids: legacyIds,
-    });
-    if (legacy.length) {
-      await chrome.scripting.unregisterContentScripts({
-        ids: legacy.map((s) => s.id),
-      });
-    }
-  } catch {
-    // Ignore absent legacy scripts.
-  }
-
+  // Remove any legacy or unexpected script registrations (including stale <all_urls> entries).
   const targetIds = ["adblocker-main", "adblocker-isolated"];
-  const registered = await chrome.scripting.getRegisteredContentScripts({
-    ids: targetIds,
-  });
-  const registeredById = new Map(registered.map((r) => [r.id, r]));
+  const allRegistered = await chrome.scripting.getRegisteredContentScripts();
+  const staleIds = allRegistered
+    .map((s) => s.id)
+    .filter((id) => !targetIds.includes(id));
+  if (staleIds.length) {
+    try {
+      await chrome.scripting.unregisterContentScripts({ ids: staleIds });
+    } catch {
+      // Ignore already-removed scripts.
+    }
+  }
+  const registeredById = new Map(
+    allRegistered.filter((r) => targetIds.includes(r.id)).map((r) => [r.id, r]),
+  );
   const excludeMatches = excludePatterns(current.exceptions);
 
   // Both MAIN and ISOLATED scripts are scoped strictly to OTT & YouTube hosts —
@@ -186,9 +236,10 @@ async function registration() {
     excludeMatches,
   };
 
+  // Sort copies because Chrome returns matches/excludeMatches in lexicographical order.
   const eqArr = (a?: string[], b?: string[]) => {
-    const aa = a ?? [];
-    const bb = b ?? [];
+    const aa = [...(a ?? [])].sort();
+    const bb = [...(b ?? [])].sort();
     return aa.length === bb.length && aa.every((v, i) => v === bb[i]);
   };
   const sameScriptConfig = (
@@ -197,8 +248,8 @@ async function registration() {
   ): boolean => {
     if (!existing) return false;
     return (
-      existing.allFrames === desired.allFrames &&
-      existing.matchOriginAsFallback === desired.matchOriginAsFallback &&
+      Boolean(existing.allFrames) === Boolean(desired.allFrames) &&
+      Boolean(existing.matchOriginAsFallback) === Boolean(desired.matchOriginAsFallback) &&
       existing.runAt === desired.runAt &&
       existing.world === desired.world &&
       eqArr(existing.js, desired.js) &&
@@ -211,41 +262,29 @@ async function registration() {
   let newlyRegisteredIsolated = false;
 
   try {
-    const toUpdate: chrome.scripting.RegisteredContentScript[] = [];
-    const toRegister: chrome.scripting.RegisteredContentScript[] = [];
     const toUnregister: string[] = [];
-
-    if (wantMain) {
-      if (registeredById.has("adblocker-main")) {
-        if (!sameScriptConfig(registeredById.get("adblocker-main"), mainScript)) {
-          toUpdate.push(mainScript);
-        }
-      } else {
-        toRegister.push(mainScript);
-        newlyRegisteredMain = true;
-      }
-    } else if (registeredById.has("adblocker-main")) {
+    if (!wantMain && registeredById.has("adblocker-main")) {
       toUnregister.push("adblocker-main");
     }
-
-    if (wantIsolated) {
-      if (registeredById.has("adblocker-isolated")) {
-        if (!sameScriptConfig(registeredById.get("adblocker-isolated"), isolatedScript)) {
-          toUpdate.push(isolatedScript);
-        }
-      } else {
-        toRegister.push(isolatedScript);
-        newlyRegisteredIsolated = true;
-      }
-    } else if (registeredById.has("adblocker-isolated")) {
+    if (!wantIsolated && registeredById.has("adblocker-isolated")) {
       toUnregister.push("adblocker-isolated");
     }
-
     if (toUnregister.length) {
-      await chrome.scripting.unregisterContentScripts({ ids: toUnregister });
+      await chrome.scripting.unregisterContentScripts({ ids: toUnregister }).catch(() => {});
     }
-    if (toUpdate.length) await chrome.scripting.updateContentScripts(toUpdate);
-    if (toRegister.length) await chrome.scripting.registerContentScripts(toRegister);
+
+    if (wantMain) {
+      const existing = registeredById.get("adblocker-main");
+      if (!sameScriptConfig(existing, mainScript)) {
+        newlyRegisteredMain = await ensureScriptRegistered(mainScript, Boolean(existing));
+      }
+    }
+    if (wantIsolated) {
+      const existing = registeredById.get("adblocker-isolated");
+      if (!sameScriptConfig(existing, isolatedScript)) {
+        newlyRegisteredIsolated = await ensureScriptRegistered(isolatedScript, Boolean(existing));
+      }
+    }
   } catch (e) {
     if (!(await contentAccess())) {
       return { newlyRegisteredMain: false, newlyRegisteredIsolated: false };
@@ -425,8 +464,13 @@ async function initialize(autoBackfill = true) {
   void dnr
     .setExtensionActionOptions({ displayActionCountAsBadgeText: true })
     .catch(() => {});
-  const saved = (await chrome.storage.local.get("settings")).settings;
-  current = settings(saved === undefined ? defaults : saved);
+  let saved: unknown;
+  try {
+    saved = (await chrome.storage.local.get("settings")).settings;
+    current = settings(saved === undefined ? defaults : saved);
+  } catch {
+    current = structuredClone(defaults);
+  }
   customCosmetic = compileCosmetic(current.rules);
   const data = await (await fetch("placements.json")).json();
   placements = data.specific;
@@ -434,11 +478,16 @@ async function initialize(autoBackfill = true) {
     ...data.generic,
     disabled: new Set(data.generic.disabled as string[]),
   };
-  await enforce(current);
-  if (JSON.stringify(saved) !== JSON.stringify(current)) {
-    await chrome.storage.local.set({ settings: current });
-  }
+  // Always reconcile content script registrations BEFORE DNR enforcement so a DNR error
+  // (e.g. browser rule budget or legacy rule) can never strand stale <all_urls> scripts.
   const reg = await registration();
+  try {
+    await enforce(current);
+  } finally {
+    if (JSON.stringify(saved) !== JSON.stringify(current)) {
+      await chrome.storage.local.set({ settings: current }).catch(() => {});
+    }
+  }
   if (autoBackfill && (reg.newlyRegisteredMain || reg.newlyRegisteredIsolated)) {
     await backfillTabs({
       main: reg.newlyRegisteredMain,
@@ -489,10 +538,13 @@ chrome.runtime.onInstalled.addListener((details) => {
         main: details.reason === "install" || details.reason === "update",
         isolated: true,
       });
+      await refresh();
     },
     false,
   ).catch(console.error);
 });
+// Reconcile immediately on worker wake-up (covers toggling extension off/on without onInstalled).
+sync();
 
 const permissionsChanged = (granted: boolean) => {
   void serial(

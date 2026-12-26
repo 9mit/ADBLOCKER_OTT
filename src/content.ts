@@ -2,6 +2,55 @@
 // Skip interaction is strictly scoped to verified ad-skip controls inside active
 // watch players and locked out during SPA navigation settle windows.
 (() => {
+  const STREAMING_HOSTS = [
+    "youtube.com",
+    "youtube-nocookie.com",
+    "youtubekids.com",
+    "youtube.googleapis.com",
+    "primevideo.com",
+    "amazon.com",
+    "amazon.in",
+    "amazon.co.uk",
+    "amazon.de",
+    "amazon.co.jp",
+    "amazon.ca",
+    "amazon.fr",
+    "amazon.es",
+    "amazon.it",
+    "amazon.com.au",
+    "tv.apple.com",
+    "netflix.com",
+    "hotstar.com",
+    "hotstarext.com",
+    "disneyplus.com",
+    "jiocinema.com",
+    "sonyliv.com",
+    "zee5.com",
+    "mxplayer.in",
+    "mxplay.com",
+    "hulu.com",
+    "max.com",
+    "peacocktv.com",
+    "paramountplus.com",
+    "theplatform.com",
+    "crunchyroll.com",
+    "tubitv.com",
+    "tubi.io",
+    "pluto.tv",
+    "plex.tv",
+    "dailymotion.com",
+    "twitch.tv",
+  ];
+  const currentHost = (globalThis.location?.hostname ?? "").toLowerCase();
+  if (
+    !currentHost ||
+    !STREAMING_HOSTS.some(
+      (h) => currentHost === h || currentHost.endsWith("." + h),
+    )
+  ) {
+    return;
+  }
+
   const isolated = globalThis as typeof globalThis & {
     adblockerDocument?: Document;
     adblockerMainDocument?: Document;
@@ -482,7 +531,10 @@
       }
       observe(active);
       enableSkip(active && reply.value.skipOfferedAds === true);
-      if (!active || !reply.value.selectors.length) return;
+      if (!active || !reply.value.selectors.length) {
+        if (prevCss.length) void clearAppliedCss();
+        return;
+      }
       selectors = reply.value.selectors;
       rebuildJoinedSelectors();
       appliedCss = Array.isArray(reply.value.appliedCss)

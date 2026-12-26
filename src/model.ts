@@ -59,7 +59,7 @@ export function streamingMatchPatterns(): string[] {
   for (const h of STREAMING_HOSTS) {
     out.push(`https://${h}/*`, `https://*.${h}/*`, `http://${h}/*`, `http://*.${h}/*`);
   }
-  return out;
+  return [...new Set(out)].sort();
 }
 
 export function isStreamingHost(name: string): boolean {
@@ -92,7 +92,6 @@ export interface Rule {
     initiatorDomains?: string[];
     excludedInitiatorDomains?: string[];
     domainType?: "thirdParty";
-    topDomains?: string[];
   };
 }
 
@@ -318,15 +317,59 @@ export function compile(source: string): Rule[] {
   return rules;
 }
 
+function scopeCustomRuleToStreaming(rule: Rule): Rule | null {
+  const c = { ...rule.condition };
+  const existingInit = c.initiatorDomains;
+  const existingExcl = c.excludedInitiatorDomains;
+  if (existingInit?.length) {
+    const kept = existingInit.filter((d) => isStreamingHost(d));
+    if (!kept.length) return null;
+    if (existingExcl?.length) {
+      const filtered = kept.filter((d) => !includesSite(existingExcl, d));
+      if (!filtered.length) return null;
+      c.initiatorDomains = [...new Set(filtered)].sort();
+      const relExcl = existingExcl.filter((ex) =>
+        c.initiatorDomains!.some((inc) => ex.endsWith("." + inc)),
+      );
+      if (relExcl.length) c.excludedInitiatorDomains = [...new Set(relExcl)].sort();
+      else delete c.excludedInitiatorDomains;
+    } else {
+      c.initiatorDomains = [...new Set(kept)].sort();
+    }
+    return { ...rule, condition: c };
+  }
+  if (existingExcl?.length) {
+    const filtered = STREAMING_HOSTS.filter((d) => !includesSite(existingExcl, d));
+    if (!filtered.length) return null;
+    c.initiatorDomains = [...new Set(filtered)].sort();
+    const relExcl = existingExcl.filter((ex) =>
+      c.initiatorDomains!.some((inc) => ex.endsWith("." + inc)),
+    );
+    if (relExcl.length) c.excludedInitiatorDomains = [...new Set(relExcl)].sort();
+    else delete c.excludedInitiatorDomains;
+    return { ...rule, condition: c };
+  }
+  c.initiatorDomains = [...STREAMING_HOSTS].sort();
+  return { ...rule, condition: c };
+}
+
 export function dynamic(s: Settings): Rule[] {
-  const rules = s.ads ? compile(s.rules) : [];
-  const topDomains = [...new Set(s.exceptions)];
-  if (topDomains.length)
+  const rules: Rule[] = [];
+  if (s.ads) {
+    for (const r of compile(s.rules)) {
+      const scoped = scopeCustomRuleToStreaming(r);
+      if (scoped) rules.push(scoped);
+    }
+  }
+  // Use initiatorDomains (Chrome 84+) instead of topDomains (Chrome 145+ only)
+  // so trusted-site exceptions never fail enforce() on Chrome 128-144.
+  const initiatorDomains = [...new Set(s.exceptions)];
+  if (initiatorDomains.length)
     rules.push({
       id: 1000,
       priority: 1000,
       action: { type: "allow" },
-      condition: { topDomains },
+      condition: { initiatorDomains },
     });
   return rules;
 }

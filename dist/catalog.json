@@ -1,0 +1,57 @@
+{
+  "repository": "https://github.com/uBlockOrigin/uBOL-home",
+  "commit": "2bca4d1f7ebb3ec99cc2d05f98bb90c54481f521",
+  "version": "2026.1124.1811",
+  "reviewed": "2026-11-27",
+  "license": "GPL-3.0-or-later",
+  "hashes": {
+    "easylist-slots.json": "caeb43f221f31f34e8541fea5dac7c425d51013c87c16b1f08a62dfddaaa12d4",
+    "easylist-specific.json": "5fb98dd0098e9ca4ab98c5df359c44f156a14713918c8c8c9624fc68330be7cc",
+    "easylist-main.json": "4f9090e3e573059c84b74ae49b97eb864407f5632595bac60cc3a2145a63f4e5",
+    "easylist-regex.json": "c5a39ca0c5d6fe98f5bcceb4295935aa54f7583f6f209d451eba70db57f61282",
+    "easyprivacy-main.json": "813fc897d44aca2e0d5eca9535c42c367145e0c8bec999341af888f710a589fc",
+    "easyprivacy-regex.json": "58f915430b560588e2f3a2f544e09294d9e15c38456547038ac74bea05a721fb"
+  },
+  "counts": {
+    "easylist": 3388,
+    "easyprivacy": 8688,
+    "ott-video": 89
+  },
+  "projection": {
+    "easylist": {
+      "regexIncluded": 2,
+      "regexSkipped": 12,
+      "outsideResourceScope": 0,
+      "outsideHostScope": 394,
+      "redirectsMapped": 7,
+      "headersIncluded": 0,
+      "headersSkipped": 0,
+      "duplicates": 0,
+      "xhrBlocks": 61,
+      "regexCount": 6
+    },
+    "easyprivacy": {
+      "regexIncluded": 0,
+      "regexSkipped": 1,
+      "outsideResourceScope": 0,
+      "outsideHostScope": 557,
+      "redirectsMapped": 13,
+      "headersIncluded": 0,
+      "headersSkipped": 0,
+      "duplicates": 0,
+      "xhrBlocks": 69,
+      "regexCount": 0
+    },
+    "ott-video": {
+      "total": 89,
+      "block": 13,
+      "allow": 19,
+      "redirect": 57,
+      "regexCount": 1,
+      "duplicates": 0,
+      "outsideHostScope": 0
+    }
+  },
+  "placementSites": 26,
+  "placementAssignments": 114
+}

@@ -1,0 +1,1488 @@
+[
+  {
+    "priority": 90,
+    "action": {
+      "type": "allow"
+    },
+    "condition": {
+      "urlFilter": "||googlevideo.com/videoplayback",
+      "initiatorDomains": [
+        "youtube.com",
+        "music.youtube.com",
+        "tv.youtube.com",
+        "youtube-nocookie.com",
+        "youtubekids.com",
+        "youtube.googleapis.com"
+      ],
+      "resourceTypes": [
+        "xmlhttprequest",
+        "media",
+        "other"
+      ]
+    }
+  },
+  {
+    "priority": 90,
+    "action": {
+      "type": "allow"
+    },
+    "condition": {
+      "urlFilter": "||googlevideo.com/initplayback",
+      "initiatorDomains": [
+        "youtube.com",
+        "music.youtube.com",
+        "tv.youtube.com",
+        "youtube-nocookie.com",
+        "youtubekids.com",
+        "youtube.googleapis.com"
+      ],
+      "resourceTypes": [
+        "xmlhttprequest",
+        "media",
+        "other"
+      ]
+    }
+  },
+  {
+    "priority": 90,
+    "action": {
+      "type": "allow"
+    },
+    "condition": {
+      "urlFilter": "||manifest.googlevideo.com^",
+      "initiatorDomains": [
+        "youtube.com",
+        "music.youtube.com",
+        "tv.youtube.com",
+        "youtube-nocookie.com",
+        "youtubekids.com",
+        "youtube.googleapis.com"
+      ],
+      "resourceTypes": [
+        "xmlhttprequest",
+        "media",
+        "other"
+      ]
+    }
+  },
+  {
+    "priority": 90,
+    "action": {
+      "type": "allow"
+    },
+    "condition": {
+      "urlFilter": "||youtube.com/youtubei/v1/player/get_drm_license",
+      "resourceTypes": [
+        "xmlhttprequest",
+        "other"
+      ]
+    }
+  },
+  {
+    "priority": 90,
+    "action": {
+      "type": "allow"
+    },
+    "condition": {
+      "urlFilter": "||music.youtube.com/youtubei/v1/player/get_drm_license",
+      "resourceTypes": [
+        "xmlhttprequest",
+        "other"
+      ]
+    }
+  },
+  {
+    "priority": 90,
+    "action": {
+      "type": "allow"
+    },
+    "condition": {
+      "urlFilter": "||tv.youtube.com/youtubei/v1/player/get_drm_license",
+      "resourceTypes": [
+        "xmlhttprequest",
+        "other"
+      ]
+    }
+  },
+  {
+    "priority": 90,
+    "action": {
+      "type": "allow"
+    },
+    "condition": {
+      "urlFilter": "||youtube-nocookie.com/youtubei/v1/player/get_drm_license",
+      "resourceTypes": [
+        "xmlhttprequest",
+        "other"
+      ]
+    }
+  },
+  {
+    "priority": 90,
+    "action": {
+      "type": "allow"
+    },
+    "condition": {
+      "requestDomains": [
+        "ttvnw.net"
+      ],
+      "initiatorDomains": [
+        "twitch.tv"
+      ],
+      "resourceTypes": [
+        "xmlhttprequest",
+        "media",
+        "other"
+      ]
+    }
+  },
+  {
+    "priority": 90,
+    "action": {
+      "type": "allow"
+    },
+    "condition": {
+      "requestDomains": [
+        "drmtoday.com",
+        "ezdrm.com",
+        "axinom.com",
+        "buydrm.com",
+        "irdeto.com",
+        "intertrust.com",
+        "castlabs.com",
+        "vudrm.tech",
+        "expressplay.com",
+        "widevine.com"
+      ],
+      "resourceTypes": [
+        "xmlhttprequest",
+        "other"
+      ]
+    }
+  },
+  {
+    "priority": 90,
+    "action": {
+      "type": "allow"
+    },
+    "condition": {
+      "regexFilter": "^https?://[^/?#]+/[^?#]*(widevine|playready|fairplay|acquirelicense|getlicense|drm/license|licenseserver)",
+      "excludedRequestDomains": [
+        "2mdn.net",
+        "doubleclick.net",
+        "googlesyndication.com"
+      ],
+      "resourceTypes": [
+        "xmlhttprequest",
+        "other"
+      ]
+    }
+  },
+  {
+    "priority": 90,
+    "action": {
+      "type": "allow"
+    },
+    "condition": {
+      "requestDomains": [
+        "uts-api.itunes.apple.com",
+        "play.itunes.apple.com",
+        "hls.itunes.apple.com",
+        "fairplay.itunes.apple.com"
+      ],
+      "initiatorDomains": [
+        "tv.apple.com"
+      ],
+      "resourceTypes": [
+        "xmlhttprequest",
+        "media",
+        "other"
+      ]
+    }
+  },
+  {
+    "priority": 90,
+    "action": {
+      "type": "allow"
+    },
+    "condition": {
+      "requestDomains": [
+        "nflxvideo.net"
+      ],
+      "initiatorDomains": [
+        "netflix.com"
+      ],
+      "resourceTypes": [
+        "xmlhttprequest",
+        "media",
+        "other"
+      ]
+    }
+  },
+  {
+    "priority": 90,
+    "action": {
+      "type": "allow"
+    },
+    "condition": {
+      "requestDomains": [
+        "aiv-cdn.net",
+        "pv-cdn.net"
+      ],
+      "initiatorDomains": [
+        "primevideo.com",
+        "amazon.com",
+        "amazon.in",
+        "amazon.co.uk",
+        "amazon.de",
+        "amazon.co.jp",
+        "amazon.ca",
+        "amazon.fr",
+        "amazon.es",
+        "amazon.it",
+        "amazon.com.au"
+      ],
+      "resourceTypes": [
+        "xmlhttprequest",
+        "media",
+        "other"
+      ]
+    }
+  },
+  {
+    "priority": 90,
+    "action": {
+      "type": "allow"
+    },
+    "condition": {
+      "urlFilter": "/cdp/catalog/GetPlaybackResources",
+      "requestDomains": [
+        "primevideo.com",
+        "amazon.com",
+        "amazon.in",
+        "amazon.co.uk",
+        "amazon.de",
+        "amazon.co.jp",
+        "amazon.ca",
+        "amazon.fr",
+        "amazon.es",
+        "amazon.it",
+        "amazon.com.au"
+      ],
+      "resourceTypes": [
+        "xmlhttprequest",
+        "other"
+      ]
+    }
+  },
+  {
+    "priority": 90,
+    "action": {
+      "type": "allow"
+    },
+    "condition": {
+      "urlFilter": "||hulustream.com^",
+      "initiatorDomains": [
+        "hulu.com"
+      ],
+      "excludedRequestDomains": [
+        "ads-v-darwin.hulustream.com",
+        "ads-e-darwin.hulustream.com"
+      ],
+      "resourceTypes": [
+        "xmlhttprequest",
+        "media",
+        "other"
+      ]
+    }
+  },
+  {
+    "priority": 90,
+    "action": {
+      "type": "allow"
+    },
+    "condition": {
+      "urlFilter": "||media.max.com^",
+      "initiatorDomains": [
+        "max.com"
+      ],
+      "resourceTypes": [
+        "xmlhttprequest",
+        "media",
+        "other"
+      ]
+    }
+  },
+  {
+    "priority": 90,
+    "action": {
+      "type": "allow"
+    },
+    "condition": {
+      "urlFilter": "||static.vrv.co^",
+      "initiatorDomains": [
+        "crunchyroll.com"
+      ],
+      "resourceTypes": [
+        "xmlhttprequest",
+        "media",
+        "other",
+        "script",
+        "stylesheet",
+        "font"
+      ]
+    }
+  },
+  {
+    "priority": 90,
+    "action": {
+      "type": "allow"
+    },
+    "condition": {
+      "urlFilter": "||hotstarext.com/web-messages/core/error/",
+      "initiatorDomains": [
+        "hotstar.com"
+      ],
+      "resourceTypes": [
+        "xmlhttprequest",
+        "other"
+      ]
+    }
+  },
+  {
+    "priority": 90,
+    "action": {
+      "type": "allow"
+    },
+    "condition": {
+      "urlFilter": "||plex.tv/api/v2/geoip",
+      "initiatorDomains": [
+        "plex.tv",
+        "app.plex.tv"
+      ],
+      "resourceTypes": [
+        "xmlhttprequest",
+        "other"
+      ]
+    }
+  },
+  {
+    "priority": 88,
+    "action": {
+      "type": "redirect",
+      "redirect": {
+        "extensionPath": "/war/noop.json"
+      }
+    },
+    "condition": {
+      "urlFilter": "||youtube.com/youtubei/v1/player/ad_break",
+      "resourceTypes": [
+        "xmlhttprequest",
+        "other"
+      ]
+    }
+  },
+  {
+    "priority": 88,
+    "action": {
+      "type": "redirect",
+      "redirect": {
+        "extensionPath": "/war/noop.json"
+      }
+    },
+    "condition": {
+      "urlFilter": "||youtube-nocookie.com/youtubei/v1/player/ad_break",
+      "resourceTypes": [
+        "xmlhttprequest",
+        "other"
+      ]
+    }
+  },
+  {
+    "priority": 88,
+    "action": {
+      "type": "redirect",
+      "redirect": {
+        "extensionPath": "/war/noop.json"
+      }
+    },
+    "condition": {
+      "urlFilter": "||youtube.com/youtubei/v1/log_event",
+      "resourceTypes": [
+        "xmlhttprequest",
+        "other"
+      ]
+    }
+  },
+  {
+    "priority": 88,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "urlFilter": "||youtube.com/youtubei/v1/log_event",
+      "resourceTypes": [
+        "ping"
+      ]
+    }
+  },
+  {
+    "priority": 88,
+    "action": {
+      "type": "redirect",
+      "redirect": {
+        "extensionPath": "/war/noop.json"
+      }
+    },
+    "condition": {
+      "urlFilter": "||youtube-nocookie.com/youtubei/v1/log_event",
+      "resourceTypes": [
+        "xmlhttprequest",
+        "other"
+      ]
+    }
+  },
+  {
+    "priority": 88,
+    "action": {
+      "type": "redirect",
+      "redirect": {
+        "extensionPath": "/war/noop.json"
+      }
+    },
+    "condition": {
+      "urlFilter": "||youtube.googleapis.com/youtubei/v1/log_event",
+      "resourceTypes": [
+        "xmlhttprequest",
+        "other"
+      ]
+    }
+  },
+  {
+    "priority": 88,
+    "action": {
+      "type": "redirect",
+      "redirect": {
+        "extensionPath": "/war/noop.txt"
+      }
+    },
+    "condition": {
+      "urlFilter": "||youtube.com/api/stats/ads",
+      "resourceTypes": [
+        "xmlhttprequest",
+        "other"
+      ]
+    }
+  },
+  {
+    "priority": 88,
+    "action": {
+      "type": "redirect",
+      "redirect": {
+        "extensionPath": "/war/1x1.gif"
+      }
+    },
+    "condition": {
+      "urlFilter": "||youtube.com/api/stats/ads",
+      "resourceTypes": [
+        "image"
+      ]
+    }
+  },
+  {
+    "priority": 88,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "urlFilter": "||youtube.com/api/stats/ads",
+      "resourceTypes": [
+        "ping"
+      ]
+    }
+  },
+  {
+    "priority": 88,
+    "action": {
+      "type": "redirect",
+      "redirect": {
+        "extensionPath": "/war/noop.txt"
+      }
+    },
+    "condition": {
+      "urlFilter": "||youtube.com/api/stats/qoe?",
+      "resourceTypes": [
+        "xmlhttprequest",
+        "other"
+      ]
+    }
+  },
+  {
+    "priority": 88,
+    "action": {
+      "type": "redirect",
+      "redirect": {
+        "extensionPath": "/war/1x1.gif"
+      }
+    },
+    "condition": {
+      "urlFilter": "||youtube.com/api/stats/qoe?",
+      "resourceTypes": [
+        "image"
+      ]
+    }
+  },
+  {
+    "priority": 88,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "urlFilter": "||youtube.com/api/stats/qoe?",
+      "resourceTypes": [
+        "ping"
+      ]
+    }
+  },
+  {
+    "priority": 88,
+    "action": {
+      "type": "redirect",
+      "redirect": {
+        "extensionPath": "/war/noop.txt"
+      }
+    },
+    "condition": {
+      "urlFilter": "||youtube.com/pcs/activeview",
+      "resourceTypes": [
+        "xmlhttprequest",
+        "other"
+      ]
+    }
+  },
+  {
+    "priority": 88,
+    "action": {
+      "type": "redirect",
+      "redirect": {
+        "extensionPath": "/war/1x1.gif"
+      }
+    },
+    "condition": {
+      "urlFilter": "||youtube.com/pcs/activeview",
+      "resourceTypes": [
+        "image"
+      ]
+    }
+  },
+  {
+    "priority": 88,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "urlFilter": "||youtube.com/pcs/activeview",
+      "resourceTypes": [
+        "ping"
+      ]
+    }
+  },
+  {
+    "priority": 88,
+    "action": {
+      "type": "redirect",
+      "redirect": {
+        "extensionPath": "/war/noop.txt"
+      }
+    },
+    "condition": {
+      "urlFilter": "||youtube.com/ptracking",
+      "resourceTypes": [
+        "xmlhttprequest",
+        "other"
+      ]
+    }
+  },
+  {
+    "priority": 88,
+    "action": {
+      "type": "redirect",
+      "redirect": {
+        "extensionPath": "/war/1x1.gif"
+      }
+    },
+    "condition": {
+      "urlFilter": "||youtube.com/ptracking",
+      "resourceTypes": [
+        "image"
+      ]
+    }
+  },
+  {
+    "priority": 88,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "urlFilter": "||youtube.com/ptracking",
+      "resourceTypes": [
+        "ping"
+      ]
+    }
+  },
+  {
+    "priority": 88,
+    "action": {
+      "type": "redirect",
+      "redirect": {
+        "extensionPath": "/war/noop.txt"
+      }
+    },
+    "condition": {
+      "urlFilter": "||youtube.com/pagead/",
+      "resourceTypes": [
+        "xmlhttprequest",
+        "other"
+      ]
+    }
+  },
+  {
+    "priority": 88,
+    "action": {
+      "type": "redirect",
+      "redirect": {
+        "extensionPath": "/war/1x1.gif"
+      }
+    },
+    "condition": {
+      "urlFilter": "||youtube.com/pagead/",
+      "resourceTypes": [
+        "image"
+      ]
+    }
+  },
+  {
+    "priority": 88,
+    "action": {
+      "type": "redirect",
+      "redirect": {
+        "extensionPath": "/war/noop.js"
+      }
+    },
+    "condition": {
+      "urlFilter": "||youtube.com/pagead/",
+      "resourceTypes": [
+        "script"
+      ]
+    }
+  },
+  {
+    "priority": 88,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "urlFilter": "||youtube.com/pagead/",
+      "resourceTypes": [
+        "ping",
+        "sub_frame"
+      ]
+    }
+  },
+  {
+    "priority": 88,
+    "action": {
+      "type": "redirect",
+      "redirect": {
+        "extensionPath": "/war/noop.txt"
+      }
+    },
+    "condition": {
+      "urlFilter": "||youtube-nocookie.com/pagead/",
+      "resourceTypes": [
+        "xmlhttprequest",
+        "other"
+      ]
+    }
+  },
+  {
+    "priority": 88,
+    "action": {
+      "type": "redirect",
+      "redirect": {
+        "extensionPath": "/war/noop.txt"
+      }
+    },
+    "condition": {
+      "urlFilter": "||youtube-nocookie.com/api/stats/ads",
+      "resourceTypes": [
+        "xmlhttprequest",
+        "other"
+      ]
+    }
+  },
+  {
+    "priority": 88,
+    "action": {
+      "type": "redirect",
+      "redirect": {
+        "extensionPath": "/war/noop.txt"
+      }
+    },
+    "condition": {
+      "urlFilter": "||youtube-nocookie.com/ptracking",
+      "resourceTypes": [
+        "xmlhttprequest",
+        "other"
+      ]
+    }
+  },
+  {
+    "priority": 88,
+    "action": {
+      "type": "redirect",
+      "redirect": {
+        "extensionPath": "/war/noop.json"
+      }
+    },
+    "condition": {
+      "urlFilter": "||hotstar.com/v1/identify",
+      "resourceTypes": [
+        "xmlhttprequest",
+        "other"
+      ]
+    }
+  },
+  {
+    "priority": 88,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "urlFilter": "||hotstar.com/v1/identify",
+      "resourceTypes": [
+        "ping"
+      ]
+    }
+  },
+  {
+    "priority": 88,
+    "action": {
+      "type": "redirect",
+      "redirect": {
+        "extensionPath": "/war/noop.json"
+      }
+    },
+    "condition": {
+      "urlFilter": "||hotstar.com/v1/track",
+      "resourceTypes": [
+        "xmlhttprequest",
+        "other"
+      ]
+    }
+  },
+  {
+    "priority": 88,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "urlFilter": "||hotstar.com/v1/track",
+      "resourceTypes": [
+        "ping"
+      ]
+    }
+  },
+  {
+    "priority": 88,
+    "action": {
+      "type": "redirect",
+      "redirect": {
+        "extensionPath": "/war/noop.json"
+      }
+    },
+    "condition": {
+      "urlFilter": "||bifrost-api.hotstar.com/v1/events/track/shifu_",
+      "resourceTypes": [
+        "xmlhttprequest",
+        "other"
+      ]
+    }
+  },
+  {
+    "priority": 88,
+    "action": {
+      "type": "redirect",
+      "redirect": {
+        "extensionPath": "/war/noop.json"
+      }
+    },
+    "condition": {
+      "urlFilter": "||bifrost-api.hotstar.com/v1/ad",
+      "resourceTypes": [
+        "xmlhttprequest",
+        "other"
+      ]
+    }
+  },
+  {
+    "priority": 88,
+    "action": {
+      "type": "redirect",
+      "redirect": {
+        "extensionPath": "/war/noop.json"
+      }
+    },
+    "condition": {
+      "urlFilter": "||bifrost-api.hotstar.com/v2/ad",
+      "resourceTypes": [
+        "xmlhttprequest",
+        "other"
+      ]
+    }
+  },
+  {
+    "priority": 88,
+    "action": {
+      "type": "redirect",
+      "redirect": {
+        "extensionPath": "/war/noop.json"
+      }
+    },
+    "condition": {
+      "urlFilter": "||logs.netflix.com^",
+      "initiatorDomains": [
+        "netflix.com"
+      ],
+      "resourceTypes": [
+        "xmlhttprequest",
+        "other"
+      ]
+    }
+  },
+  {
+    "priority": 88,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "urlFilter": "||logs.netflix.com^",
+      "initiatorDomains": [
+        "netflix.com"
+      ],
+      "resourceTypes": [
+        "ping"
+      ]
+    }
+  },
+  {
+    "priority": 86,
+    "action": {
+      "type": "redirect",
+      "redirect": {
+        "extensionPath": "/war/adsbygoogle.js"
+      }
+    },
+    "condition": {
+      "urlFilter": "||pagead2.googlesyndication.com/pagead/js/adsbygoogle.js",
+      "resourceTypes": [
+        "script"
+      ]
+    }
+  },
+  {
+    "priority": 86,
+    "action": {
+      "type": "redirect",
+      "redirect": {
+        "extensionPath": "/war/gpt.js"
+      }
+    },
+    "condition": {
+      "urlFilter": "||securepubads.g.doubleclick.net/tag/js/gpt.js",
+      "resourceTypes": [
+        "script"
+      ]
+    }
+  },
+  {
+    "priority": 86,
+    "action": {
+      "type": "redirect",
+      "redirect": {
+        "extensionPath": "/war/gpt.js"
+      }
+    },
+    "condition": {
+      "urlFilter": "||www.googletagservices.com/tag/js/gpt.js",
+      "resourceTypes": [
+        "script"
+      ]
+    }
+  },
+  {
+    "priority": 86,
+    "action": {
+      "type": "redirect",
+      "redirect": {
+        "extensionPath": "/war/apstag.js"
+      }
+    },
+    "condition": {
+      "urlFilter": "||c.amazon-adsystem.com/aax2/apstag.js",
+      "resourceTypes": [
+        "script"
+      ]
+    }
+  },
+  {
+    "priority": 85,
+    "action": {
+      "type": "redirect",
+      "redirect": {
+        "extensionPath": "/war/google-ima3.js"
+      }
+    },
+    "condition": {
+      "urlFilter": "||imasdk.googleapis.com/js/sdkloader/ima3.js",
+      "resourceTypes": [
+        "script"
+      ]
+    }
+  },
+  {
+    "priority": 85,
+    "action": {
+      "type": "redirect",
+      "redirect": {
+        "extensionPath": "/war/google-ima3.js"
+      }
+    },
+    "condition": {
+      "urlFilter": "||imasdk.googleapis.com/js/sdkloader/ima3_debug.js",
+      "resourceTypes": [
+        "script"
+      ]
+    }
+  },
+  {
+    "priority": 85,
+    "action": {
+      "type": "redirect",
+      "redirect": {
+        "extensionPath": "/war/google-ima3.js"
+      }
+    },
+    "condition": {
+      "urlFilter": "||s0.2mdn.net/instream/html5/ima3.js",
+      "resourceTypes": [
+        "script"
+      ]
+    }
+  },
+  {
+    "priority": 85,
+    "action": {
+      "type": "redirect",
+      "redirect": {
+        "extensionPath": "/war/google-pal.js"
+      }
+    },
+    "condition": {
+      "urlFilter": "||imasdk.googleapis.com/js/sdkloader/pal.js",
+      "resourceTypes": [
+        "script"
+      ]
+    }
+  },
+  {
+    "priority": 85,
+    "action": {
+      "type": "redirect",
+      "redirect": {
+        "extensionPath": "/war/ad_status.js"
+      }
+    },
+    "condition": {
+      "urlFilter": "||static.doubleclick.net/instream/ad_status.js",
+      "resourceTypes": [
+        "script"
+      ]
+    }
+  },
+  {
+    "priority": 85,
+    "action": {
+      "type": "redirect",
+      "redirect": {
+        "extensionPath": "/war/vast-empty.xml"
+      }
+    },
+    "condition": {
+      "urlFilter": "||pubads.g.doubleclick.net/gampad/ads",
+      "resourceTypes": [
+        "xmlhttprequest",
+        "media",
+        "other"
+      ]
+    }
+  },
+  {
+    "priority": 85,
+    "action": {
+      "type": "redirect",
+      "redirect": {
+        "extensionPath": "/war/vast-empty.xml"
+      }
+    },
+    "condition": {
+      "urlFilter": "||pubads.g.doubleclick.net/gampad/vast",
+      "resourceTypes": [
+        "xmlhttprequest",
+        "media",
+        "other"
+      ]
+    }
+  },
+  {
+    "priority": 85,
+    "action": {
+      "type": "redirect",
+      "redirect": {
+        "extensionPath": "/war/vast-empty.xml"
+      }
+    },
+    "condition": {
+      "urlFilter": "||pubads.g.doubleclick.net/gampad/live/ads",
+      "resourceTypes": [
+        "xmlhttprequest",
+        "media",
+        "other"
+      ]
+    }
+  },
+  {
+    "priority": 85,
+    "action": {
+      "type": "redirect",
+      "redirect": {
+        "extensionPath": "/war/vast-empty.xml"
+      }
+    },
+    "condition": {
+      "urlFilter": "||g.doubleclick.net/gampad/ads",
+      "resourceTypes": [
+        "xmlhttprequest",
+        "media",
+        "other"
+      ]
+    }
+  },
+  {
+    "priority": 85,
+    "action": {
+      "type": "redirect",
+      "redirect": {
+        "extensionPath": "/war/vast-empty.xml"
+      }
+    },
+    "condition": {
+      "urlFilter": "||securepubads.g.doubleclick.net/gampad/ads",
+      "resourceTypes": [
+        "xmlhttprequest",
+        "media",
+        "other"
+      ]
+    }
+  },
+  {
+    "priority": 85,
+    "action": {
+      "type": "redirect",
+      "redirect": {
+        "extensionPath": "/war/vast-empty.xml"
+      }
+    },
+    "condition": {
+      "urlFilter": "||v.fwmrm.net/ad/g/1",
+      "resourceTypes": [
+        "xmlhttprequest",
+        "media",
+        "other"
+      ]
+    }
+  },
+  {
+    "priority": 85,
+    "action": {
+      "type": "redirect",
+      "redirect": {
+        "extensionPath": "/war/vast-empty.xml"
+      }
+    },
+    "condition": {
+      "urlFilter": "||search.spotxchange.com/vast/",
+      "resourceTypes": [
+        "xmlhttprequest",
+        "media",
+        "other"
+      ]
+    }
+  },
+  {
+    "priority": 85,
+    "action": {
+      "type": "redirect",
+      "redirect": {
+        "extensionPath": "/war/vast-empty.xml"
+      }
+    },
+    "condition": {
+      "urlFilter": "||search.spotxchange.com/vmap/",
+      "resourceTypes": [
+        "xmlhttprequest",
+        "media",
+        "other"
+      ]
+    }
+  },
+  {
+    "priority": 85,
+    "action": {
+      "type": "redirect",
+      "redirect": {
+        "extensionPath": "/war/noop.txt"
+      }
+    },
+    "condition": {
+      "urlFilter": "||googleads.g.doubleclick.net/pagead/",
+      "resourceTypes": [
+        "xmlhttprequest",
+        "other"
+      ]
+    }
+  },
+  {
+    "priority": 85,
+    "action": {
+      "type": "redirect",
+      "redirect": {
+        "extensionPath": "/war/1x1.gif"
+      }
+    },
+    "condition": {
+      "urlFilter": "||googleads.g.doubleclick.net/pagead/",
+      "resourceTypes": [
+        "image"
+      ]
+    }
+  },
+  {
+    "priority": 85,
+    "action": {
+      "type": "redirect",
+      "redirect": {
+        "extensionPath": "/war/noop.js"
+      }
+    },
+    "condition": {
+      "urlFilter": "||pagead2.googlesyndication.com/pagead/",
+      "resourceTypes": [
+        "script"
+      ]
+    }
+  },
+  {
+    "priority": 85,
+    "action": {
+      "type": "redirect",
+      "redirect": {
+        "extensionPath": "/war/noop.js"
+      }
+    },
+    "condition": {
+      "urlFilter": "||tpc.googlesyndication.com/sodar/",
+      "resourceTypes": [
+        "script"
+      ]
+    }
+  },
+  {
+    "priority": 85,
+    "action": {
+      "type": "redirect",
+      "redirect": {
+        "extensionPath": "/war/noop.json"
+      }
+    },
+    "condition": {
+      "requestDomains": [
+        "mercury.jiocinema.com",
+        "jioads.akamaized.net",
+        "jioads.voot.com"
+      ],
+      "resourceTypes": [
+        "xmlhttprequest",
+        "other"
+      ]
+    }
+  },
+  {
+    "priority": 85,
+    "action": {
+      "type": "redirect",
+      "redirect": {
+        "extensionPath": "/war/vast-empty.xml"
+      }
+    },
+    "condition": {
+      "urlFilter": "/vast",
+      "requestDomains": [
+        "slivcdn.com"
+      ],
+      "initiatorDomains": [
+        "sonyliv.com"
+      ],
+      "resourceTypes": [
+        "xmlhttprequest",
+        "media",
+        "other"
+      ]
+    }
+  },
+  {
+    "priority": 85,
+    "action": {
+      "type": "redirect",
+      "redirect": {
+        "extensionPath": "/war/noop.json"
+      }
+    },
+    "condition": {
+      "urlFilter": "||ads-api.zee5.com^",
+      "resourceTypes": [
+        "xmlhttprequest",
+        "other"
+      ]
+    }
+  },
+  {
+    "priority": 85,
+    "action": {
+      "type": "redirect",
+      "redirect": {
+        "extensionPath": "/war/noop.json"
+      }
+    },
+    "condition": {
+      "requestDomains": [
+        "ads-v-darwin.hulustream.com",
+        "ads-e-darwin.hulustream.com",
+        "t2.hulu.com"
+      ],
+      "resourceTypes": [
+        "xmlhttprequest",
+        "other"
+      ]
+    }
+  },
+  {
+    "priority": 85,
+    "action": {
+      "type": "redirect",
+      "redirect": {
+        "extensionPath": "/war/noop.json"
+      }
+    },
+    "condition": {
+      "urlFilter": "||discomax.com/adtech/",
+      "resourceTypes": [
+        "xmlhttprequest",
+        "other"
+      ]
+    }
+  },
+  {
+    "priority": 85,
+    "action": {
+      "type": "redirect",
+      "redirect": {
+        "extensionPath": "/war/noop.json"
+      }
+    },
+    "condition": {
+      "urlFilter": "||ads.mxplayer.in^",
+      "resourceTypes": [
+        "xmlhttprequest",
+        "other"
+      ]
+    }
+  },
+  {
+    "priority": 85,
+    "action": {
+      "type": "redirect",
+      "redirect": {
+        "extensionPath": "/war/noop.json"
+      }
+    },
+    "condition": {
+      "urlFilter": "||dmxleo.com^",
+      "resourceTypes": [
+        "xmlhttprequest",
+        "other"
+      ]
+    }
+  },
+  {
+    "priority": 85,
+    "action": {
+      "type": "redirect",
+      "redirect": {
+        "extensionPath": "/war/noop.txt"
+      }
+    },
+    "condition": {
+      "urlFilter": "||pebed.dm-event.net^",
+      "resourceTypes": [
+        "xmlhttprequest",
+        "other"
+      ]
+    }
+  },
+  {
+    "priority": 85,
+    "action": {
+      "type": "redirect",
+      "redirect": {
+        "extensionPath": "/war/noop.txt"
+      }
+    },
+    "condition": {
+      "urlFilter": "||dailymotion.com/logger/",
+      "resourceTypes": [
+        "xmlhttprequest",
+        "other"
+      ]
+    }
+  },
+  {
+    "priority": 85,
+    "action": {
+      "type": "redirect",
+      "redirect": {
+        "extensionPath": "/war/noop.txt"
+      }
+    },
+    "condition": {
+      "urlFilter": "||crunchyroll.com/tracker?",
+      "resourceTypes": [
+        "xmlhttprequest",
+        "other"
+      ]
+    }
+  },
+  {
+    "priority": 85,
+    "action": {
+      "type": "redirect",
+      "redirect": {
+        "extensionPath": "/war/noop.txt"
+      }
+    },
+    "condition": {
+      "urlFilter": "||tubi.io/datascience/logging?",
+      "resourceTypes": [
+        "xmlhttprequest",
+        "other"
+      ]
+    }
+  },
+  {
+    "priority": 85,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "urlFilter": "||plutotv.imgix.net/pauseads/",
+      "resourceTypes": [
+        "image",
+        "xmlhttprequest",
+        "other"
+      ]
+    }
+  },
+  {
+    "priority": 85,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "urlFilter": "||crunchyroll.com/awidget/",
+      "resourceTypes": [
+        "script",
+        "sub_frame",
+        "xmlhttprequest",
+        "other"
+      ]
+    }
+  },
+  {
+    "priority": 10,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "domainType": "thirdParty",
+      "requestDomains": [
+        "doubleclick.net",
+        "googlesyndication.com",
+        "googleadservices.com",
+        "adservice.google.com",
+        "2mdn.net",
+        "fwmrm.net",
+        "springserve.com",
+        "spotxchange.com",
+        "innovid.com",
+        "moatads.com"
+      ],
+      "resourceTypes": [
+        "script",
+        "image",
+        "sub_frame",
+        "xmlhttprequest",
+        "ping",
+        "media",
+        "other"
+      ]
+    }
+  },
+  {
+    "priority": 10,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "domainType": "thirdParty",
+      "requestDomains": [
+        "popads.net",
+        "popcash.net",
+        "propellerads.com",
+        "exoclick.com",
+        "juicyads.com",
+        "trafficjunky.net",
+        "adsterra.com",
+        "hilltopads.net",
+        "clickadu.com",
+        "monetag.com"
+      ],
+      "resourceTypes": [
+        "script",
+        "sub_frame",
+        "xmlhttprequest",
+        "ping",
+        "other"
+      ]
+    }
+  }
+]

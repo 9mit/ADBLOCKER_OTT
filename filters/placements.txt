@@ -1,0 +1,131 @@
+! Curated site-scoped cosmetic placement selectors (EasyList + YouTube + OTT)
+! News & Editorial
+nytimes.com##[data-ad-element="outer_ad_container"]
+nytimes.com##[data-testid="StandardAd"]
+reuters.com##[data-testid="ResponsiveAdSlot"]
+imdb.com##.cornerstone_slot
+cnet.com##.c-pageReviewContent_ad
+indianexpress.com##.ie-ads-block-frontend
+indianexpress.com##.ie-adsbox
+indianexpress.com##.ie-adtext
+theguardian.com##.top-fronts-banner-ad-container
+timesofindia.indiatimes.com##.topBand_adwrapper
+economictimes.indiatimes.com##.stickyAd
+
+! YouTube (masthead, feed, search, Shorts, companion, player ads, anti-adblock popup)
+youtube.com###masthead-ad
+youtube.com###player-ads
+youtube.com##ytd-ad-slot-renderer
+youtube.com##ytd-banner-promo-renderer
+youtube.com##ytd-statement-banner-renderer
+youtube.com##ytd-mealbar-promo-renderer
+youtube.com##ytd-search-pyv-renderer
+youtube.com##ytd-promoted-sparkles-web-renderer
+youtube.com##ytd-promoted-sparkles-text-search-renderer
+youtube.com##ytd-display-ad-renderer
+youtube.com##ytd-companion-slot-renderer
+youtube.com##ytd-action-companion-ad-renderer
+youtube.com##ytd-in-feed-ad-layout-renderer
+youtube.com##ytd-promoted-video-renderer
+youtube.com##ytd-compact-promoted-video-renderer
+youtube.com##ytd-brand-video-singleton-renderer
+youtube.com##ytd-reel-video-renderer:has(ytd-ad-slot-renderer)
+youtube.com###shorts-inner-container > .ytd-shorts:has(> .ytd-reel-video-renderer > ytd-ad-slot-renderer)
+youtube.com###contents > ytd-rich-item-renderer:has(> ytd-ad-slot-renderer)
+youtube.com##ytd-rich-item-renderer:has(> #content > ytd-ad-slot-renderer)
+youtube.com##.ytd-two-column-browse-results-renderer > ytd-rich-grid-renderer > #masthead-ad.ytd-rich-grid-renderer
+youtube.com##.ytd-watch-flexy > .ytd-watch-next-secondary-results-renderer > ytd-ad-slot-renderer.ytd-watch-next-secondary-results-renderer
+youtube.com##ytd-item-section-renderer > .ytd-item-section-renderer > ytd-ad-slot-renderer.style-scope
+youtube.com##.ytd-section-list-renderer > .ytd-item-section-renderer > ytd-search-pyv-renderer.ytd-item-section-renderer
+youtube.com##.grid.ytd-browse > #primary > .style-scope > .ytd-rich-grid-renderer > .ytd-rich-grid-renderer > .ytd-ad-slot-renderer
+youtube.com##.ytd-rich-item-renderer.style-scope > .ytd-rich-item-renderer > .ytd-ad-slot-renderer.style-scope
+youtube.com##.ytp-ad-overlay-container
+youtube.com##.ytp-ad-text-overlay
+youtube.com##.ytp-ad-image-overlay
+youtube.com##.ytp-ad-player-overlay-instream-info
+youtube.com##.ytp-ad-visit-advertiser-button
+youtube.com##ytd-enforcement-message-view-model
+youtube.com##tp-yt-paper-dialog:has(ytd-enforcement-message-view-model)
+music.youtube.com##ytmusic-mealbar-promo-renderer
+music.youtube.com##ytmusic-statement-banner-renderer
+music.youtube.com##.ytp-ad-overlay-container
+music.youtube.com##.ytp-ad-player-overlay-instream-info
+music.youtube.com##.ytp-ad-visit-advertiser-button
+
+! Twitch
+twitch.tv##.stream-display-ad__container
+twitch.tv##.stream-display-ad__wrapper
+twitch.tv##[data-a-target="video-ad-label"]
+twitch.tv##[data-test-selector="sda-wrapper"]
+twitch.tv##.channel-leaderboard
+
+! Amazon Prime Video
+primevideo.com##.atvwebplayersdk-ad-timer-remaining-time
+primevideo.com##.atvwebplayersdk-ad-countdown-timer
+primevideo.com##[data-testid="ad-countdown"]
+amazon.com##.atvwebplayersdk-ad-timer-remaining-time
+amazon.com##.atvwebplayersdk-ad-countdown-timer
+amazon.in##.atvwebplayersdk-ad-timer-remaining-time
+amazon.in##.atvwebplayersdk-ad-countdown-timer
+amazon.co.uk##.atvwebplayersdk-ad-timer-remaining-time
+amazon.co.uk##.atvwebplayersdk-ad-countdown-timer
+
+! Netflix
+netflix.com##[data-uia="ads-info-container"]
+netflix.com##[data-uia="ad-countdown"]
+netflix.com##[data-uia="ads-timer"]
+netflix.com##[data-uia="ads-label"]
+netflix.com##[data-uia="pause-ads"]
+netflix.com##.watch-video--ads
+
+! JioHotstar & Disney+
+hotstar.com##[data-testid="ad-media"]
+hotstar.com##[data-testid="ad-overlay"]
+hotstar.com##[data-testid*="ad-countdown" i]
+hotstar.com##[data-testid*="ad-badge" i]
+hotstar.com##[data-testid*="ad-cta" i]
+hotstar.com##[class*="shifu-ad" i]
+hotstar.com##.shifu-ad-container
+hotstar.com##.ad-countdown
+hotstar.com###__next div[data-testid="bbtype-video"]:has(*)
+disneyplus.com##[data-testid="ad-media"]
+disneyplus.com##[data-testid="ad-overlay"]
+disneyplus.com##.ad-countdown
+
+! JioCinema, SonyLIV, Zee5, MX Player
+jiocinema.com##.jio-ad-overlay
+jiocinema.com##[data-testid*="ad-overlay" i]
+sonyliv.com##.ad-overlay-container
+sonyliv.com##.ad-countdown
+zee5.com##.ad-overlay
+zee5.com##.ad-countdown-timer
+mxplayer.in##.mx-ad-banner
+mxplayer.in##[id^="div-gpt-ad"]
+mxplay.com##.mx-ad-banner
+mxplay.com##[id^="div-gpt-ad"]
+
+! Hulu, Max, Peacock, Paramount+, Crunchyroll
+hulu.com##.PauseAdCreative-wrap
+hulu.com##.AdUnitView
+max.com##[data-testid="ad-countdown"]
+max.com##[data-testid="ad-badge"]
+peacocktv.com##[data-testid="ad-countdown"]
+peacocktv.com##.ad-countdown-container
+paramountplus.com##.ad-countdown
+paramountplus.com##.ad-overlay-badge
+crunchyroll.com##.erc-ad-banner
+crunchyroll.com##.ad-countdown
+
+! Tubi, Pluto TV, Plex, Dailymotion
+tubitv.com##[data-id="ad-countdown"]
+tubitv.com##.ad-overlay
+pluto.tv##[data-testid="pause-ad"]
+pluto.tv##.pause-ad-container
+pluto.tv##.pauseAdContainer
+plex.tv##[data-testid="ad-countdown"]
+dailymotion.com##div[class^="AdBanner"]
+dailymotion.com##div[class^="DisplayAd"]
+dailymotion.com##div[class^="NewWatchingDiscovery__adSection"]
+dailymotion.com##div[class^="VideoInfo__videoInfoAdContainer"]
+geo.dailymotion.com##div[class^="AdBanner"]
+geo.dailymotion.com##div[class^="DisplayAd"]

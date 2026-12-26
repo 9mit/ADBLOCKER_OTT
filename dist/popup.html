@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>AdBlocker</title>
+    <link rel="stylesheet" href="ui.css" />
+  </head>
+  <body class="popup">
+    <header>
+      <div class="brand">
+        <span class="mark" aria-hidden="true"><i></i><i></i><i></i></span>
+        <strong>AdBlocker</strong>
+      </div>
+      <button id="options" class="icon-btn" title="Settings" aria-label="Open settings">⚙</button>
+    </header>
+    <main>
+      <div class="site-bar">
+        <h1 id="site">Current site</h1>
+        <p id="state" class="state" aria-live="polite">Checking…</p>
+      </div>
+
+      <section id="actions" class="power-wrap">
+        <button id="power" class="power-btn on" aria-pressed="true">
+          <span class="power-glyph" aria-hidden="true">⏻</span>
+          <span id="power-label">Protection ON</span>
+        </button>
+        <button id="grant" class="primary full" hidden>Restore site access</button>
+        <button id="reload" class="reload-btn" hidden>Reload page to apply</button>
+      </section>
+
+      <section aria-label="Filtering mode">
+        <div class="section-head">
+          <h2>Filtering mode</h2>
+          <span id="mode-desc" class="muted">Full OTT, YouTube &amp; network shield</span>
+        </div>
+        <div class="segmented" role="radiogroup" aria-label="Filtering mode">
+          <button id="mode-basic" data-mode="basic" role="radio" aria-checked="false">Basic</button>
+          <button id="mode-optimal" data-mode="optimal" role="radio" aria-checked="false">Optimal</button>
+          <button id="mode-complete" data-mode="complete" role="radio" aria-checked="true" class="active">Complete</button>
+        </div>
+      </section>
+
+      <section class="toggles" aria-label="Shields">
+        <label class="switch">
+          <span>Ads &amp; OTT Shield<small>EasyList, YouTube &amp; OTT blockers</small></span>
+          <input type="checkbox" id="ads" />
+        </label>
+        <label class="switch">
+          <span>Privacy &amp; Trackers<small>EasyPrivacy tracking rules</small></span>
+          <input type="checkbox" id="privacy" />
+        </label>
+      </section>
+
+      <p id="status" role="status"></p>
+    </main>
+    <script type="module" src="ui.js"></script>
+  </body>
+</html>
